@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1 (2026-12-05)
+
+- README: links to the web version on GitHub Pages (https://benvantende.github.io/12card/) and to the source code (https://github.com/benvantende/12card), with "open it on the web" as the quickest way to start.
+
 ## 1.0.0 (2026-11-23)
 
 First public release. Earlier versions were numbered by date (2026-11-19 to 2026-11-23.5) while 12card was being built and tested on a real Model 12 card.

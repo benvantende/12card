@@ -2,6 +2,8 @@
 
 **Manage the songs on your TASCAM Model 12 SD card from your computer:** listen to every track, mix them in a preview console, trim silence, swap and clear tracks, import audio, export the stereo mix, and download a mastered FLAC. All in the browser, without uploading anything.
 
+**Open 12card:** [benvantende.github.io/12card](https://benvantende.github.io/12card/) (in Chrome or Edge) · **Source code:** [github.com/benvantende/12card](https://github.com/benvantende/12card)
+
 ![12card with a song open: track overview, preview console, player, effects and mastering](docs/screenshot-main.png)
 
 12card keeps your card the way the Model 12 writes it. Every change produces files in the unit's own format, is checked byte for byte, and can be undone. The only things it adds are a `SETTINGS` folder (song info and mixes) and, if you choose, a `cover.jpg`.
@@ -30,7 +32,11 @@
 
 You need **Chrome**, **Edge**, **Vivaldi** or **Brave** (with `brave://flags/#file-system-access-api` turned on) to make changes. Firefox and Safari can open a card read-only.
 
-1. Download 12card (on GitHub: **Code → Download ZIP**) and unpack it anywhere.
+The quickest way: open **https://benvantende.github.io/12card/** in Chrome, put the card in your computer and skip to step 4. Click **Install app** in the top bar to keep it as an app that also works offline.
+
+Or run it from your own copy:
+
+1. Download 12card from [github.com/benvantende/12card](https://github.com/benvantende/12card) (**Code → Download ZIP**) and unpack it anywhere.
 2. Put the Model 12's SD card in your computer.
 3. Open `index.html` in Chrome: double-clicking it is enough. No install and no server needed, on Linux, Mac and Windows.
 4. Click **Open SD card…** and pick the card (on Linux, for example, `/media/<you>/MODEL12`; on a Mac `/Volumes/…`; on Windows the card's drive) or a folder that holds a copy of it.
@@ -51,7 +57,7 @@ The app can be installed so it gets its own window, an icon in your app menu, an
 
 After that, start it from your app menu. It works offline too: the app's own files are cached, so `serve.sh` only needs to run when you want to pick up a new version. Always use the same address and port, because the installed app belongs to `localhost:8765`.
 
-**From anywhere:** put the app folder on a static host such as GitHub Pages. Then it's an `https://` address that you can install on any computer. Your audio is never uploaded: the app only reads the card on your own machine.
+**From the web:** open [benvantende.github.io/12card](https://benvantende.github.io/12card/) and click **Install app**. It installs on any computer and offers the update when a new version is published. You can also put the app folder on a static host of your own. Your audio is never uploaded: the app only reads the card on your own machine.
 
 **Updates:** when a new version is available, the app shows **A new version of the app is ready → Update now**. It waits for you to click it, and never updates in the middle of a card operation. The version number is shown next to the title.
 
