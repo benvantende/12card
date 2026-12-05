@@ -18,9 +18,9 @@
     { "key": "pan",  "label": "PAN",   "class": "pan",  "min": -1,  "max": 1,  "default": 0,   "show": "pan" }
   ],
 
-  "effects_comment": "The two effects a song starts with. type: one of the 16 Model 12 effect types (see fx.js). param 'default' = the type's own default.",
+  "effects_comment": "The two effects a song starts with. FX 1: a plugin, AW:<Name> (see plugins/). FX 2: one of the 16 Model 12 effect types (see fx.js). param default = the type's own default.",
   "effects": [
-    { "name": "FX 1", "type": "HALL1",  "param": 0.5,       "return": 0.75, "mute": false },
+    { "name": "FX 1", "type": "AW:Galactic", "param": "default", "return": 0.75, "mute": false },
     { "name": "FX 2", "type": "DELAY1", "param": "default", "return": 0.75, "mute": false }
   ]
 }

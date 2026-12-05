@@ -1,4 +1,6 @@
-# 12card
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="icons/wordmark-dark.png"><img alt="12card" src="icons/wordmark-light.png" width="200"></picture></h1>
+
+**TASCAM Model 12 SD Card Manager**
 
 **Manage the songs on your TASCAM Model 12 SD card from your computer:** listen to every track, mix them in a preview console, trim silence, swap and clear tracks, import audio, export the stereo mix, and download a mastered FLAC. All in the browser, without uploading anything.
 
@@ -75,17 +77,18 @@ The badge next to the title shows **Editing on** when the app can write to the c
 - The card bar shows the total space the files on the card take up.
 - The buttons next to the song name (Duplicate … Delete) show icons only when the window is too narrow for their labels; the labels come back when there's room. Hover for what each does.
 - **Multitrack** (where a song opens) plays tracks 1–10 through a preview mixer: compressor, 3-band EQ, two FX sends, pan, mute/solo, faders. **Main mix** plays the recorded main mix (TR11/12) for a quick listen. The song, the console and the right-hand column (player, effects, mastering, main faders) form one workspace that scrolls as a whole; the main faders always sit on the same line as the channel faders.
-- **Effects:** two of them, **FX 1** (starts as Hall 1) and **FX 2** (starts as Delay 1), in one box with a tab for each (a dot on a tab means a channel sends to it), each with the same 16 types as the Model 12 (Hall, Room, Plate, Studio, Live, Delay, Ping Pong, Chorus, Flanger and the Delay/Chorus + Hall combinations), each with one parameter: DECAY for reverbs, TIME for delays, RATE for chorus/flanger.
+- **Effects:** two of them, **FX 1** (plugins, see below; starts as Galactic) and **FX 2** (starts as Delay 1), in one box with a tab for each (a dot on a tab means a channel sends to it). FX 2 has the same 16 types as the Model 12 (Hall, Room, Plate, Studio, Live, Delay, Ping Pong, Chorus, Flanger and the Delay/Chorus + Hall combinations), with one parameter: DECAY for reverbs, TIME for delays, RATE for chorus/flanger.
   - Delay times are note values (1/16 … 1/2) locked to the song's tempo: the BPM from Song info, or else the click tempo from the card. You can type another tempo; "song" switches back.
   - The orange **FX 1** and **FX 2** knobs on each channel send it to the effects (after the fader; MUTE cuts the sends too). The **FX 1** and **FX 2** faders next to MAIN set the returns, each with its own mute.
+- **Plugins in FX 1:** FX 1 holds twelve open-source plugins. From [Airwindows](https://www.airwindows.com) (Chris Johnson): **Galactic** and **Chamber2** (reverbs), **TapeDelay2** (tape echo), **Pressure5** (compressor) and **ToTape6** (tape). From the [Web Audio Modules](https://www.webaudiomodules.com) community, made with Faust: **KBVerb** and **Grey Hole** (reverbs), **SmoothDelay** (delay), **Stone Phaser**, **ThruZeroFlanger** and **StereoFreqShifter** (modulation) and **Temper** (distortion). On a send, the compressor, tape and distortion work as parallel processing: the return fader blends the processed copy in. A song starts with Galactic. FX 2 stays the Model 12's own effect (a mix saved with a Model 12 type on FX 1 opens with Galactic instead, keeping its return level). **Open plugin window…** shows all of a plugin's controls in a floating window you can drag around; click the plugin's name for a list of all of them, or step through them with **‹ ›** (drag, scroll wheel or arrow keys on a knob; double-click resets it, **Reset** all of them). The settings are saved with the song's mix and are heard in your own mix download too. All plugins run as WebAssembly in the browser's audio thread and also work from a double-clicked `index.html`.
   - **Clipping:** when the main output goes over 0 dBFS, the amount shows under MAIN (e.g. "4.0 dB ⚠"). The warning flashes faster the harder it clips, stays for 4 seconds after the last clip, and a click clears it.
   - The effects are approximations made in the browser, to hear what a type does before dialling it in on the unit. They're not TASCAM's own algorithms.
 - **Readout:** hover over a knob or fader and a small backlit display shows its name and value (faders in dB). It stays up while you turn or slide, even when the pointer leaves the control.
 - **Switched off:** in Main mix the recording on 11/12 plays exactly as recorded, so the channel strips and effects are greyed out and can't be touched. A strip for an empty track is switched off too. In Multitrack, 11/12 is a normal channel (muted at the start, as it usually holds the mix of 1–10).
-- **Snapshots** (camera icons 1–3 on the Multitrack bar): click an empty one to remember the console as it is, click a lit one to go back to it; Shift+click or right-click takes it again. The flag goes back to the mix as it was when you opened the song. The one the console is on now glows. Snapshots last until you open another song.
-- **Mastering** on the main output gives the final sound some character: Punch, Crystal stereo, Ambience, Vocal presence, Kick, Stereo enhance, Nature, Sixties, Seventies, Analog, Vinyl and Tape. **AMOUNT** blends it with the unmastered sound. Every preset ends in a limiter, so it doesn't clip. You hear it on everything you play (multitrack, main mix, mixdowns) and it's in the My mix download; card exports stay exactly like the unit's own. The preset is saved with the song's mix.
+- **Snapshots** (camera icons 1–3 on the Multitrack bar): click an empty one to remember the console as it is, click a lit one to go back to it; Shift+click or right-click takes it again. The one the console is on now glows. Snapshots last until you open another song.
+- **Mastering** on the main output is a stack of six slots, left to right: **Tone** (Baxandall2, Air3, Weight), **Space** (Chamber2, Galactic), **Glue** (ButterComp2, Pressure5), **Colour** (ToTape6, Console7Buss), **Width** (Wider) and **Limit** (ADClip8, ClipOnly2), all [Airwindows](https://www.airwindows.com) plugins. The presets (Punch, Crystal, Ambience, Vocal, Kick, Wide, Nature, Sixties, Seventies, Analog, Vinyl, Tape) fill the stack as a starting point. The **stack** button (layers icon, or **M**) shows it over the console as a row of cards, like the xd500 panel: folded cards show their slot, module and values; click one to open it (Ctrl/Shift-click keeps others open, `[` `]` step through them, Esc closes). In an open card pick the module, switch the slot on or off and turn its knobs; a slot that is off has its knobs and module choice greyed out. Changes go with the song's mix ("Punch, edited"); **Revert to preset** goes back. **AMOUNT** blends the stack with the unmastered sound. You hear it on everything you play (multitrack, main mix, mixdowns) and it's in the My mix download; card exports stay exactly like the unit's own. The old presets' vinyl crackle and noise are gone: there is no module for that.
   - **LOUDNESS** sets the loudness of the My mix download: −16 LUFS (podcasts, Apple Music), −14 LUFS (Spotify, YouTube) or −10 LUFS (loud). The app measures the mix (EBU R128), turns it up or down, and a look-ahead limiter keeps the peaks at −1 dBFS.
-  - Presets are plain chains of building blocks (EQ, compressor, stereo width, saturation, room, wow and flutter, noise, limiter) in `config/mastering.js`. If one doesn't sound right, change its numbers there, or copy it to make a new one; no code changes needed.
+  - The slots, which modules each may hold (with their starting values) and the presets are plain JSON in `config/mastering.js`: change a preset there, or copy it to make a new one; no code changes needed.
 - **Overview** above the console: one lane per channel strip showing where each track has sound, the marks (yellow) and the play position. Click or drag in it to jump. Press **T** (or click it, or Tab to it) and use the keyboard; **Escape** lets go: **Home**/**End** to the start/end, **←/→** one second, **Shift+←/→** ten seconds, **Ctrl+←/→** (⌘ on a Mac) to the previous/next mark.
 - **Marks** are set on the Model 12 itself; 12card shows them (overview, seek bar) and jumps to them, but doesn't change them.
 - The Mixdowns tab plays the files in `MUSIC/`.
@@ -170,9 +173,11 @@ Safety:
 - The new song gets 12 empty tracks exactly like the unit's, and its settings (`song.sys`) are copied from an existing song with the same sample rate, with protection off, no marks, tempo 120 and today's date. ↶ removes the song again.
 - Not yet confirmed on the unit: test once that the Model 12 loads a song made this way.
 
-**Mixes are saved per song.** A moment after you change the console, its settings (both effects included; solo is not stored) are stored in the song's `SETTINGS` file. Opening the song brings its mix back; a song without its own mix opens with the factory settings. Two icons on the right of the Multitrack bar:
-- **Save light:** flickers red while saving, green when saved.
-- **Reset** (↺): forget this song's mix and go back to the factory settings. Undo brings it back.
+**Mixes are saved per song, when you say so.** The mix is the console, FX 1, FX 2 and mastering (solo is not stored). It goes into the song's `SETTINGS` file when you click **Save** or press Ctrl+S (⌘S); opening the song brings it back. A song without a saved mix opens with the **default mix**: faders at 0 dB, EQ flat, no sends, no mastering (set in `config/mixer.js`). Two buttons on the right of the Multitrack bar:
+- **Save:** lights up red as soon as the mix has unsaved changes. Undo (↶) takes a save back.
+- **Revert** (↺): back to the last saved mix, or to the default mix. Nothing is written to the card until you Save.
+
+Switching to another song with unsaved changes asks whether to save them; closing 12card asks too. Snapshots 1–3 are quick memories for comparing while you mix; they are not saved.
 
 **Mixer:** 11/12 has its own strip (blue label). It starts muted because it usually holds the mix of 1–10.
 
@@ -196,8 +201,12 @@ If only some files are marked read-only (the card itself is writable), the app w
 | File | What it does |
 |---|---|
 | `config/card-model12.js` | The card format as JSON: number of tracks, the main mix on 11/12, folder and file names, byte positions in `song.sys` and `tascam_m.sys`, the track groups for Swap/Clear and the console strips. |
+| `plug.js` | Runs the FX 1 plugins: an AudioWorklet that calls the plugin's WebAssembly, 128 samples at a time. |
+| `plugins/*.js` | One file per plugin, made by `tools/airwindows/build.py` or `tools/faust-wam/build.py`: the WebAssembly (base64) plus the controls and defaults. Licences: `plugins/LICENSE-airwindows.txt`, `plugins/LICENSE-faust-wam.txt`. |
+| `tools/airwindows/` | The plugin build: `build.py`, `wrap.cpp` (the plugin's WebAssembly functions), `shim/` (stand-ins for the VST SDK and C library headers) and `plugins.json` (names and descriptions in 12card). Add a plugin: `python3 tools/airwindows/build.py <airwindows checkout> <Name>`, add it to `plugins.json`, and a `<script>` line in `index.html` and `sw.js`. Needs clang, wasm-ld and node. |
+| `tools/faust-wam/` | Takes Faust plugins from the [wam-community](https://github.com/boourns/wam-community) collection: `python3 tools/faust-wam/build.py <wam-community>/plugins/wimmics`; which ones, and their names, descriptions and control ranges in 12card, are in `plugins.json`. `src/` holds each plugin's Faust source. |
 | `config/mixer.js` | The console as JSON: knob rows, strip defaults and the two effects a song starts with. |
-| `config/mastering.js` | Mastering presets, loudness targets and the import normalise level, as JSON. |
+| `config/mastering.js` | The mastering slots and presets, loudness targets and the import normalise level, as JSON. |
 | `trackmap.js` | The song overview above the console (keys and marks are handled in `app.js`). |
 | `master.js` | The mastering building blocks, the look-ahead limiter and loudness normalisation for downloads. |
 | `loudness.js` | Loudness (LUFS, ITU-R BS.1770 / EBU R128) and peak measurement. |
@@ -207,17 +216,20 @@ If only some files are marked read-only (the card itself is writable), the app w
 | `fx.js` | The 16 effect types and the FX bus (send → effect → FX return); the player runs two. |
 | `app.js` | The interface (including install and update handling). |
 | `icons.js` | The icon set (shapes from Lucide, ISC licence). |
+| `fonts/` | Montserrat, for the logo (SIL Open Font License, see `fonts/OFL-Montserrat.txt`). |
 | `manifest.webmanifest`, `sw.js`, `icons/` | The installable-app parts: app description, offline cache (service worker), app icons. |
 | `serve.sh` | Serves the app on http://localhost:8765 so it can be installed. |
 | `tools/make_icons.py` | Regenerates the app icons. |
+| `tools/make_logo.py` | Makes the brand pictures in `icons/`: the **wordmark** "12card" (the logo; `wordmark-dark.png` for dark backgrounds, `wordmark-light.png` for light ones) and the **lockup**, logomark + wordmark (`lockup-dark.png`, `lockup-light.png`). The **logomark** is the fader icon `icons/logomark.svg`; the **tagline** is "TASCAM Model 12 SD Card Manager". |
 | `tools/screenshots.py` | Makes the README screenshots from a card copy: `python3 tools/screenshots.py "<card copy>" "<song>" ["<song to trim>"]` (needs Playwright) |
 | `index.html`, `style.css` | Page and styling. |
-| `tests/model12.test.js` | Parser and name-rule tests: `node tests/model12.test.js "../SD CARD 03"` |
+| `tests/model12.test.js` | Parser and name-rule tests: `node tests/model12.test.js "../div/SD CARD 03"` |
 | `tests/fx_test.py` | Renders every effect offline and checks echo timing, ping-pong sides and reverb lengths: `python3 tests/fx_test.py` |
 | `tests/pwa_test.py` | Checks that Chrome sees the app as installable, that it starts offline, and that updates work: `python3 tests/pwa_test.py` |
-| `tests/export_vs_unit.test.js` | Compares the app's stereo export with the unit's own: `node tests/export_vs_unit.test.js "../SD CARD 01" "epistem 01" EPISTEM_01_2-MIX_01.wav` |
+| `tests/export_vs_unit.test.js` | Compares the app's stereo export with the unit's own: `node tests/export_vs_unit.test.js "../div/SD CARD 01" "epistem 01" EPISTEM_01_2-MIX_01.wav` |
 | `tests/loudness.test.js` | Loudness meter, limiter and normalisation: `node tests/loudness.test.js` |
 | `tests/edit_e2e.py` | Rename/undo/rollback/check-card test in headless Chrome, on a fake card: `python3 tests/edit_e2e.py` (needs Playwright) |
+| `tests/plug_e2e.py` | FX 1 plugin test: type list, plugin window, saving, the offline render with a reverb tail, and loading from `file://`: `python3 tests/plug_e2e.py` |
 | `tests/trim_e2e.py` | Trim song test: Find silence, a sample-exact cut with headers and marks kept, undo/redo and the clean-up offer, plus the FX/Mastering slider wheel: `python3 tests/trim_e2e.py` |
 
 The `config/*.js` files are plain JSON wrapped in one line of JavaScript, so they also load when `index.html` is opened straight from disk (browsers don't let a local page read `.json` files). Edit them like JSON: double quotes, no trailing commas.
@@ -237,4 +249,6 @@ In the browser console:
 
 ## Licence
 
-MIT: see [LICENSE](LICENSE). Use it, change it, fork it (a Model 16 or 24 version would be welcome). The icons are from [Lucide](https://lucide.dev) (ISC licence). TASCAM and Model 12 are trademarks of TEAC Corporation; 12card is not affiliated with them.
+**GPL-3.0-or-later**: see [LICENSE](LICENSE). Anyone can use 12card for free, for anything, and share it. **The music you make with it is entirely yours**: the licence covers the program, never what you create with it. If you share a changed version of 12card, share it under the GPL too, with its source. Version 1.0.0 was released under the MIT licence; that release stays MIT.
+
+Fork it if you like (a Model 16 or 24 version would be welcome). The icons are from [Lucide](https://lucide.dev) (ISC licence). The FX 1 plugins: [Airwindows](https://github.com/airwindows/airwindows) (Chris Johnson, MIT), and from the Web Audio Modules collection KBVerb (Corey Kereliuk, MIT), Stone Phaser (Jean Pierre Cimalando, CC0/BSL), SmoothDelay (Grame, STK-4.3), Grey Hole (Julian Parker, GPL-2.0-or-later), Temper (Creative Intent, GPL-3.0) and ThruZeroFlanger and StereoFreqShifter (Oliver Larkin, GPL); see `plugins/LICENSE-*.txt`. The Faust source of those plugins is in `tools/faust-wam/src/`. TASCAM and Model 12 are trademarks of TEAC Corporation; 12card is not affiliated with them.

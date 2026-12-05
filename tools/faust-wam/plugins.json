@@ -1,0 +1,177 @@
+{
+  "kbverb": {
+    "id": "KBVerb",
+    "name": "KBVerb",
+    "kind": "Reverb",
+    "file": "kbverb",
+    "description": "A reverb after the Keith Barr design behind the classic Alesis units: a ring of allpass delays. One control, Feedback, sets how long it rings.",
+    "licence": "MIT, Copyright (c) Corey Kereliuk",
+    "source": "https://github.com/boourns/wam-community/tree/main/plugins/wimmics/kbverb",
+    "params": {
+      "feedback": {
+        "show": "Feedback"
+      }
+    }
+  },
+  "stonephaser": {
+    "id": "StonePhaser",
+    "name": "Stone Phaser",
+    "kind": "Modulation",
+    "file": "stonephaser",
+    "description": "A classic analog phaser (after the Electro-Harmonix Small Stone). Color switches to the more resonant mode, LFO sets the sweep speed, Feedback the depth of the notches.",
+    "licence": "CC0-1.0 or BSL-1.0, by Jean Pierre Cimalando",
+    "source": "https://github.com/jpcima/stone-phaser",
+    "params": {
+      "LFO frequency": {
+        "show": "LFO"
+      },
+      "Feedback depth": {
+        "show": "Feedback"
+      },
+      "Feedback bass cut": {
+        "show": "Bass cut"
+      },
+      "Dry/wet mix": {
+        "show": "Dry/Wet",
+        "init": 100,
+        "hint": "Keep at 100 % on an FX send: the dry signal already goes through the channel."
+      }
+    }
+  },
+  "SmoothDelay": {
+    "id": "SmoothDelay",
+    "name": "SmoothDelay",
+    "kind": "Delay",
+    "file": "smoothDelay",
+    "description": "A clean digital delay (up to half a second) that glides without clicks or pitch jumps when you change the time. Feedback sets the repeats, Super Wet sends extra signal into the repeats.",
+    "licence": "STK-4.3 (MIT-style), Copyright Grame (Yann Orlarey)",
+    "source": "https://github.com/boourns/wam-community/tree/main/plugins/wimmics/SmoothDelay",
+    "params": {
+      "Delay": {
+        "init": 250
+      },
+      "Feedback": {
+        "init": 35
+      },
+      "Dry/Wet": {
+        "init": 1,
+        "hint": "Keep at 1 on an FX send."
+      }
+    }
+  },
+  "greyhole": {
+    "id": "GreyHole",
+    "name": "Grey Hole",
+    "kind": "Reverb",
+    "file": "greyhole",
+    "description": "A huge, modulated, endless reverb in the spirit of the Eventide Blackhole. Delay and Size set the space, Feedback how long it lasts, Diffusion how smeared it gets, and the Mod controls make the tail drift.",
+    "licence": "GPL-2.0-or-later, (c) Julian Parker 2013, bug fixes by Till Bovermann",
+    "source": "https://github.com/boourns/wam-community/tree/main/plugins/wimmics/greyhole",
+    "params": {
+      "delayTime": {
+        "show": "Delay",
+        "unit": "s"
+      },
+      "size": {
+        "show": "Size"
+      },
+      "feedback": {
+        "show": "Feedback",
+        "init": 0.8
+      },
+      "diffusion": {
+        "show": "Diffusion"
+      },
+      "damping": {
+        "show": "Damping"
+      },
+      "modDepth": {
+        "show": "Mod depth"
+      },
+      "modFreq": {
+        "show": "Mod rate",
+        "unit": "Hz"
+      }
+    },
+    "order": [
+      "delayTime",
+      "size",
+      "feedback",
+      "diffusion",
+      "damping",
+      "modDepth",
+      "modFreq"
+    ]
+  },
+  "temper": {
+    "id": "Temper",
+    "name": "Temper",
+    "kind": "Distortion",
+    "file": "temper",
+    "description": "A digital distortion by Creative Intent: saturation, then a phase distortion from rapidly modulated filters, with a resonant lowpass before it and a feedback loop. On a send it adds grit in parallel; the return fader blends it in.",
+    "licence": "GPL-3.0, Copyright (C) 2017 Creative Intent, LLC",
+    "source": "https://github.com/creativeintent/temper",
+    "params": {
+      "Cutoff": {
+        "log": true,
+        "unit": "Hz"
+      },
+      "Feedback": {
+        "unit": "dB"
+      },
+      "Level": {
+        "unit": "dB"
+      }
+    },
+    "order": [
+      "Cutoff",
+      "Resonance",
+      "Drive",
+      "Curve",
+      "Saturation",
+      "Feedback",
+      "Level"
+    ]
+  },
+  "ThruZeroFlanger": {
+    "id": "ThruZeroFlanger",
+    "name": "ThruZeroFlanger",
+    "kind": "Modulation",
+    "file": "ThruZeroFlanger",
+    "description": "A through-zero flanger: the jet-plane sweep of two tape machines, with the moment where the delays cross and cancel. Rate sets the sweep speed, Delay the centre, Depth how far it sweeps, L-R Offset spreads it in stereo.",
+    "licence": "GPL, Copyright Oliver Larkin",
+    "source": "https://github.com/olilarkin/ol-owlpatches",
+    "params": {
+      "Rate": {
+        "unit": "Hz"
+      },
+      "L-ROffset": {
+        "show": "L-R Offset"
+      }
+    }
+  },
+  "StereoFreqShifter": {
+    "id": "StereoFreqShifter",
+    "name": "StereoFreqShifter",
+    "kind": "Modulation",
+    "file": "StereoFreqShifter",
+    "description": "A frequency shifter: moves every frequency by the same amount, for metallic, detuned and beating sounds. Shift (times the Scalar) sets the amount, L-R Offset shifts the two sides differently, Mix blends.",
+    "licence": "GPL, Copyright Oliver Larkin",
+    "source": "https://github.com/olilarkin/ol-owlpatches",
+    "params": {
+      "Shift": {
+        "unit": ""
+      },
+      "ShiftScalar": {
+        "show": "Scalar"
+      },
+      "L-ROffset": {
+        "show": "L-R Offset"
+      },
+      "Mix": {
+        "init": 1,
+        "hint": "1 on an FX send: the dry signal already goes through the channel."
+      }
+    }
+  }
+}

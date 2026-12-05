@@ -108,6 +108,11 @@ async def main():
           FileSystemDirectoryHandle.prototype.getDirectoryHandle = function (n, o) { if (o && o.create && bad(n)) return Promise.reject(new TypeError("Name is not allowed.")); return gd.call(this, n, o); };
           if (mv) FileSystemHandle.prototype.move = function (...a) { if (a.some(bad)) return Promise.reject(new DOMException('', 'InvalidModificationError')); return mv.apply(this, a); };
         })()""")
+        # song switches with an unsaved mix ask first; outside the test of that prompt, answer "Don't save"
+        await pg.add_init_script("""document.addEventListener('DOMContentLoaded', () => { window.__autoDiscard = true;
+          const d = document.getElementById('choiceDlg');
+          new MutationObserver(() => { if (window.__autoDiscard && d.open && document.getElementById('choiceTitle').textContent === 'Unsaved mix')
+            [...d.querySelectorAll('button')].find((x) => x.textContent === "Don't save").click(); }).observe(d, { attributes: true, attributeFilter: ['open'] }); })""")
         await pg.add_init_script("document.addEventListener('DOMContentLoaded', () => { window.__lcdAtStart = document.getElementById('lcd').classList.contains('booting'); })")
         await pg.goto("http://127.0.0.1:8765/index.html")
         await pg.wait_for_function("!document.getElementById('lcd').classList.contains('booting')", timeout=3000)
@@ -861,19 +866,43 @@ async def main():
         # ===== mixes saved per song, default mix, My mix export =====
         await pg.click('.song-item[data-folder="tv"]'); await pg.wait_for_timeout(400)
         await pg.evaluate("app.player.set('1', 'pan', -1); app.player.set('2', 'pan', 1)")
+        await pg.wait_for_timeout(1800)
+        sv = await pg.evaluate("[document.getElementById('mixSave').className, document.getElementById('mixSave').disabled, !!(app.state.card.meta.tv || {}).mix]")
+        check("dirty" in sv[0] and sv[1] is False and sv[2] is False, f"a change lights Save; nothing is written to the card by itself ({sv})")
+        await pg.click("#mixSave")
         await pg.wait_for_function("(() => { try { return JSON.parse(app.state.card.meta.tv.mix).strips['1'].pan === -1; } catch (e) { return false; } })()", timeout=6000)
-        await pg.wait_for_function("document.getElementById('mixSaveIcon').classList.contains('saved')")
         mj = await pg.evaluate("async (n) => JSON.parse(await (await (await (await window.__card.getDirectoryHandle('SETTINGS')).getFileHandle(n)).getFile()).text())", "tv.json")
-        check(mj["mix"]["strips"]["1"]["pan"] == -1 and await pg.locator("#viewBar .vb-mix em, #mixDefault").count() == 0, "console changes are saved in SETTINGS/tv.json; save icon green; no text or 'Use as default'")
+        sv = await pg.evaluate("[document.getElementById('mixSave').className, document.getElementById('mixSave').disabled]")
+        check(mj["mix"]["strips"]["1"]["pan"] == -1 and "saved" in sv[0] and sv[1], f"Save writes the mix to SETTINGS/tv.json; the button goes quiet ({sv})")
         await pg.click('.song-item[data-folder="epistem 01"]'); await pg.wait_for_timeout(400)
-        check(await pg.evaluate("app.player.settings['1'].pan") == 0, "another song opens with its own (here: factory) mix")
+        check(await pg.evaluate("app.player.settings['1'].pan") == 0, "another song opens with its own (here: the default) mix")
         await pg.click('.song-item[data-folder="tv"]'); await pg.wait_for_timeout(400)
-        check(await pg.evaluate("[app.player.settings['1'].pan, app.player.settings['2'].pan]") == [-1, 1], "back on the song: its mix is restored (1 left, 2 right)")
+        check(await pg.evaluate("[app.player.settings['1'].pan, app.player.settings['2'].pan]") == [-1, 1], "back on the song: its saved mix is restored (1 left, 2 right)")
+        # leaving with unsaved changes asks
+        await pg.evaluate("window.__autoDiscard = false")
+        await pg.evaluate("app.player.set('1', 'pan', 0.3)")
+        await pg.click('.song-item[data-folder="epistem 01"]'); await pg.wait_for_selector("#choiceDlg[open]")
+        check("not saved" in await pg.inner_text("#choiceMsg"), "switching song with an unsaved mix asks first")
+        await pg.click('#choiceButtons button:has-text("Cancel")'); await pg.wait_for_timeout(200)
+        check(await pg.evaluate("[app.state.selected.folder, app.player.settings['1'].pan]") == ["tv", 0.3], "Cancel: stays on the song with the changes")
+        await pg.click('.song-item[data-folder="epistem 01"]'); await pg.wait_for_selector("#choiceDlg[open]")
+        await pg.click('#choiceButtons button:has-text("Don\'t save")'); await pg.wait_for_timeout(400)
         await pg.click('.song-item[data-folder="tv"]'); await pg.wait_for_timeout(400)
-        await pg.click("#mixReset"); await pg.wait_for_function("!(app.state.card.meta.tv || {}).mix")
-        check(await pg.evaluate("app.player.settings['1'].pan") == 0, "Reset forgets the song's own mix")
-        await pg.click("#undoBtn"); await pg.wait_for_function("!!(app.state.card.meta.tv || {}).mix")
-        check(await pg.evaluate("app.player.settings['1'].pan") == -1, "undo Reset brings the mix back")
+        check(await pg.evaluate("app.player.settings['1'].pan") == -1, "Don't save: the change is dropped, the saved mix stays")
+        await pg.evaluate("window.__autoDiscard = true")
+        # revert: to the last saved mix, or to the default mix (saved only with Save; ↶ undoes a save)
+        await pg.evaluate("app.player.set('1', 'pan', 0.8)")
+        await pg.click("#mixReset"); await pg.wait_for_selector("#choiceDlg[open]")
+        await pg.click('#choiceButtons button:has-text("Last saved mix")'); await pg.wait_for_timeout(200)
+        check(await pg.evaluate("[app.player.settings['1'].pan, document.getElementById('mixSave').disabled]") == [-1, True], "Revert → last saved mix")
+        await pg.click("#mixReset"); await pg.wait_for_selector("#choiceDlg[open]")
+        await pg.click('#choiceButtons button:has-text("Default mix")'); await pg.wait_for_timeout(200)
+        check(await pg.evaluate("[app.player.settings['1'].pan, !!app.state.card.meta.tv.mix, document.getElementById('mixSave').disabled]") == [0, True, False], "Revert → default mix: on the console, not yet on the card")
+        await pg.keyboard.press("Control+s")
+        await pg.wait_for_function("(() => { try { return JSON.parse(app.state.card.meta.tv.mix).strips['1'] === undefined; } catch (e) { return false; } })()", timeout=6000)
+        check(True, "Ctrl+S saves the default mix")
+        await pg.click("#undoBtn"); await pg.wait_for_function("(() => { try { return JSON.parse(app.state.card.meta.tv.mix).strips['1'].pan === -1; } catch (e) { return false; } })()", timeout=6000)
+        check(await pg.evaluate("app.player.settings['1'].pan") == -1, "↶ undoes the save: the earlier mix is back on the card and the console")
         # offline render follows the console: only strip 1, hard left
         stats = await pg.evaluate("""(async () => {
           const P = app.player; const keep = JSON.stringify(P.getMix());
@@ -911,8 +940,8 @@ async def main():
         await pg.evaluate("window.__restoreRender()")
         # ===== mastering on the main output, loudness on the My mix download =====
         opts = await pg.evaluate("[...document.querySelectorAll('#mstPreset option')].map(o => o.textContent)")
-        check(opts[0] == "Off" and {"Punch", "Crystal stereo", "Ambience", "Vocal presence", "Kick", "Stereo enhance", "Nature", "Sixties", "Seventies", "Analog", "Vinyl", "Tape"} <= set(opts), f"mastering presets from the config: {opts}")
-        await pg.select_option("#mstPreset", "tape")
+        check(opts[0] == "Off" and {"Punch", "Crystal", "Ambience", "Vocal", "Kick", "Wide", "Nature", "Sixties", "Seventies", "Analog", "Vinyl", "Tape"} <= set(opts), f"mastering presets from the config: {opts}")
+        await pg.select_option("#mstPreset", "tape"); await pg.click("#mixSave")
         await pg.wait_for_function("(() => { try { return JSON.parse(app.state.card.meta.tv.mix).mastering.preset === 'tape'; } catch (e) { return false; } })()", timeout=6000)
         check("saturation" in await pg.inner_text("#mstDesc") and not await pg.is_disabled("#mstAmount"), "picking a preset shows what it does and is saved with the song's mix")
         await pg.click('.song-item[data-folder="WANDERING"]'); await pg.wait_for_timeout(300)
@@ -924,7 +953,7 @@ async def main():
           P.setMastering('preset', 'tape'); P.setMastering('amount', 0); out.zero = st(await P.renderMix()); P.setMastering('amount', 1); return out; }""")
         check(all(v[0] < 1.0 for k, v in ms.items()) and all(abs(v[1] - ms["off"][1]) > 1e-3 for k, v in ms.items() if k not in ("off", "zero")), f"every preset renders, changes the sound and stays below 0 dBFS (peaks {[round(v[0], 2) for v in ms.values()]})")
         check(abs(ms["zero"][1] - ms["off"][1]) < 1e-6 * max(1, ms["off"][1]), "AMOUNT 0 sounds exactly like off")
-        await pg.select_option("#mstLoud", "-14")
+        await pg.select_option("#mstLoud", "-14"); await pg.click("#mixSave")
         await pg.wait_for_function("(() => { try { return JSON.parse(app.state.card.meta.tv.mix).mastering.loudness === -14; } catch (e) { return false; } })()", timeout=6000)
         await pg.click("#exportBtn"); await pg.check('input[name="expSrc"][value="app"]')
         async with pg.expect_download() as dll:
@@ -934,7 +963,7 @@ async def main():
         import re as _re
         lufs = float(_re.findall(r"I:\s+(-?[\d.]+) LUFS", ebu)[-1]); spk = float(_re.findall(r"Peak:\s+(-?[\d.]+) dBFS", ebu)[-1])
         check(abs(lufs + 14) < 1.0 and spk <= -0.9, f"My mix download at -14 LUFS: ffmpeg measures {lufs} LUFS, sample peak {spk} dBFS")
-        await pg.select_option("#mstLoud", ""); await pg.select_option("#mstPreset", "")
+        await pg.select_option("#mstLoud", ""); await pg.select_option("#mstPreset", ""); await pg.click("#mixSave")
         await pg.wait_for_function("(() => { try { return !JSON.parse(app.state.card.meta.tv.mix).mastering; } catch (e) { return true; } })()", timeout=6000)
         # the song buttons: icons only when there's no room for the labels, labels back when there is
         await pg.set_viewport_size({"width": 1030, "height": 860}); await pg.wait_for_timeout(300)
@@ -985,7 +1014,7 @@ async def main():
         await pg.click("#fxTab1")
         check(await pg.is_visible("#fx2Panel") and not await pg.is_visible("#fxPanel"), "the FX 2 tab shows FX 2")
         await pg.select_option("#fx2Type", "PINGPONG")
-        await pg.evaluate("app.player.set('2', 'fx2', 0.5)")
+        await pg.evaluate("app.player.set('2', 'fx2', 0.5)"); await pg.click("#mixSave")
         await pg.wait_for_function("(() => { try { const m = JSON.parse(app.state.card.meta.tv.mix); return m.fx2.type === 'PINGPONG' && m.strips['2'].fx2 === 0.5; } catch (e) { return false; } })()", timeout=6000)
         check(True, "FX 2 type and the channel's FX 2 send are saved with the song's mix")
         await pg.click('.song-item[data-folder="epistem 01"]'); await pg.wait_for_timeout(400)
@@ -1013,8 +1042,8 @@ async def main():
         await pg.click("#clipInd"); await pg.wait_for_timeout(100)
         check(await pg.evaluate("document.getElementById('clipInd').hidden"), "click clears the clip warning")
         await pg.evaluate("app.player.setMaster(0.75); for (const id of ['1', '2', '3']) app.player.set(id, 'fader', 0.75); app.player.set('2', 'fx2', 0)")
-        await pg.click("#mixReset"); await pg.wait_for_function("!(app.state.card.meta.tv || {}).mix")
-        await pg.click("#undoBtn"); await pg.wait_for_function("!!(app.state.card.meta.tv || {}).mix")
+        await pg.click("#mixReset"); await pg.wait_for_selector("#choiceDlg[open]")
+        await pg.click('#choiceButtons button:has-text("Last saved mix")')
         await pg.wait_for_timeout(300)
 
         # ===== 2026-11-23: overview keys and marks, inactive strips, readout, snapshots, sort menu, song info layout =====
@@ -1033,7 +1062,8 @@ async def main():
         await pg.keyboard.press("Shift+ArrowLeft"); r2 = await pg.evaluate("app.player.position")
         check(abs(e1[0] - e1[1]) < 0.1 and h1 == 0 and abs(r1 - 1) < 0.01 and r2 == 0, f"overview keys: End {e1}, Home {h1}, → {r1:.2f}, Shift+← {r2:.2f} (border {bc})")
         await pg.keyboard.press("m"); await pg.wait_for_timeout(300)
-        check(await pg.evaluate("app.state.selected.sys.marks.length") == 0 and await pg.evaluate("!document.querySelector('dialog[open]')"), "M does nothing: marks are set on the Model 12")
+        check(await pg.evaluate("app.state.selected.sys.marks.length") == 0 and await pg.evaluate("!document.querySelector('dialog[open]')"), "M sets no marks (marks are set on the Model 12)")
+        check(await pg.is_visible("#mstStack"), "M opens the mastering stack"); await pg.keyboard.press("Escape")
         # Main mix: the console is off; empty tracks are off
         await pg.click("#modeMain"); await pg.wait_for_timeout(200)
         off = await pg.evaluate("[...document.querySelectorAll('#mixer .strip')].every(s => s.inert && s.classList.contains('off')) && document.getElementById('fxBox').inert")
@@ -1061,9 +1091,7 @@ async def main():
         back = await pg.evaluate("[app.player.settings['5'].pan, document.getElementById('snap0').classList.contains('current'), document.getElementById('snap1').classList.contains('current')]")
         await pg.click("#snap1"); await pg.wait_for_timeout(150)
         fwd = await pg.evaluate("app.player.settings['5'].pan")
-        await pg.click("#snapStart"); await pg.wait_for_timeout(150)
-        st0 = await pg.evaluate("[app.player.settings['5'].pan, document.getElementById('snapStart').classList.contains('current')]")
-        check(s1 == [True, False] and back == [0, True, False] and abs(fwd + 0.6) < 1e-9 and st0 == [0, True], f"snapshots: take, change, recall ({s1}, {back}, {fwd}), and back to the mix as opened ({st0})")
+        check(s1 == [True, False] and back == [0, True, False] and abs(fwd + 0.6) < 1e-9 and await pg.locator("#snapStart").count() == 0, f"snapshots: take, change, recall ({s1}, {back}, {fwd}); no 'as opened' flag (Revert does that)")
         await pg.click('.song-item[data-folder="WANDERING"]'); await pg.wait_for_timeout(300)
         await pg.click('.song-item[data-folder="tv"]'); await pg.wait_for_timeout(300)
         check(await pg.locator("#viewBar .snap.filled").count() == 0, "snapshots are gone after opening another song")
@@ -1088,13 +1116,14 @@ async def main():
         # ===== 2026-11-21: save icon, click tempo in song.sys, title rename, duplicate, migration =====
         RS = "async ([f, o]) => new Uint8Array(await (await (await (await (await window.__card.getDirectoryHandle('MTR')).getDirectoryHandle(f)).getFileHandle('song.sys')).getFile()).arrayBuffer())[o]"
         await pg.click('.song-item[data-folder="tv"]'); await pg.wait_for_timeout(400)
-        await pg.evaluate("""() => { window.__iconStates = []; const el = document.getElementById('mixSaveIcon');
+        await pg.evaluate("""() => { window.__iconStates = []; const el = document.getElementById('mixSave');
           new MutationObserver(() => window.__iconStates.push(el.className)).observe(el, { attributes: true }); }""")
         await pg.evaluate("app.player.set('3', 'pan', 0.5)")
+        await pg.click("#mixSave")
         await pg.wait_for_function("window.__iconStates.some(c => c.includes('saved'))", timeout=6000)
         st = await pg.evaluate("window.__iconStates")
-        check(any("saving" in c for c in st) and "saved" in st[-1], f"save icon: flickers while saving, then green ({st[-3:]})")
-        check(await pg.locator("#viewBar .vb-mix #mixSaveIcon").count() == 1 and await pg.locator("#viewBar .vb-mix #mixReset svg").count() == 1, "save and reset icons together on the Multitrack bar")
+        check(any("dirty" in c for c in st) and any("saving" in c for c in st) and "saved" in st[-1], f"Save button: lit with changes, flickers while saving, then quiet ({st[-3:]})")
+        check(await pg.locator("#viewBar .vb-mix #mixSave").count() == 1 and await pg.locator("#viewBar .vb-mix #mixReset svg").count() == 1, "Save and Revert together on the Multitrack bar")
         # BPM -> click tempo byte (rounded), undo restores it
         await pg.click('.song-item[data-folder="WANDERING"]'); await pg.wait_for_timeout(300)
         if not await pg.is_visible("#meta_bpm"): await pg.click("#infoPanel .ip-bar")

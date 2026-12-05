@@ -13,6 +13,7 @@ async () => {
     const eng = new FX.Engine(ctx, ctx.destination, { type, param, ret: 0.75, mute: false, tempo });
     const b = ctx.createBuffer(1, 64, sr); b.getChannelData(0)[0] = 1;   // a click
     const src = ctx.createBufferSource(); src.buffer = b; src.connect(eng.input); src.start(0.1);
+    await eng.ready(); // plugins load asynchronously
     const r = await ctx.startRendering();
     return [r.getChannelData(0), r.getChannelData(1)];
   }
@@ -62,7 +63,8 @@ async def main():
         r = await pg.evaluate(JS)
         for k, v in r.items():
             if isinstance(v, dict) and "finite" in v:
-                check(v["finite"] and 0.01 < v["max"] < 4, f"{k:13} output ok (peak {v['max']}, tail energy {v['tail']})")
+            # (a click through a big diffuse reverb like Galactic comes out quiet but long)
+                check(v["finite"] and (0.001 if k.startswith("AW:") else 0.01) < v["max"] < 4, f"{k:13} output ok (peak {v['max']}, tail energy {v['tail']})")
         check(abs(r["delay1_echo"] - 0.6) < 0.005, f"Delay 1 echo at 120 BPM, 1/4: {r['delay1_echo'] - 0.1:.3f} s after the click (0.500 expected)")
         check(abs(r["delay1_echo_95bpm"] - (0.1 + 60 / 95)) < 0.005, f"Delay 1 at 95 BPM: {r['delay1_echo_95bpm'] - 0.1:.3f} s ({60/95:.3f} expected)")
         check(abs(r["delay2_eighth"] - 0.35) < 0.005, f"Delay 2, 1/8 at 120: {r['delay2_eighth'] - 0.1:.3f} s (0.250 expected)")

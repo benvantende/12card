@@ -1,0 +1,40 @@
+Licences of the Faust plugins in FX 1 (taken over from the Web Audio Modules community collection,
+https://github.com/boourns/wam-community, by tools/faust-wam/build.py). Only modules whose licence lets
+them ship with 12card (GPL-3.0-or-later) are included; modules without a licence (OWLShimmer, OwlDirty,
+PingPongDelay) are left out. The Faust source of each one is in tools/faust-wam/src/.
+
+KBVerb (plugins/kbverb.js) - MIT licence
+  Copyright (c) Corey Kereliuk
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+  associated documentation files (the "Software"), to deal in the Software without restriction, including
+  without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+  following conditions: The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+  LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO
+  EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+  IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+  USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Stone Phaser (plugins/stonephaser.js) - CC0-1.0 or BSL-1.0, by Jean Pierre Cimalando
+  https://github.com/jpcima/stone-phaser
+
+SmoothDelay (plugins/smoothdelay.js) - STK-4.3 licence (MIT-style), Copyright Grame (Yann Orlarey)
+  https://ccrma.stanford.edu/software/stk/faq.html#license
+
+Grey Hole (plugins/greyhole.js) - GPL-2.0-or-later, (c) Julian Parker 2013, bug fixes by Till Bovermann
+  Source: tools/faust-wam/src/greyhole.dsp
+
+Temper (plugins/temper.js) - GPL-3.0, Copyright (C) 2017 Creative Intent, LLC
+  https://github.com/creativeintent/temper - Source: tools/faust-wam/src/temper.dsp
+
+ThruZeroFlanger (plugins/thruzeroflanger.js) and StereoFreqShifter (plugins/stereofreqshifter.js) - GPL,
+  Copyright Oliver Larkin 2014. https://github.com/olilarkin/ol-owlpatches
+  Source: tools/faust-wam/src/ThruZeroFlanger.dsp, tools/faust-wam/src/StereoFreqShifter.dsp
+
+The GPL licence text is in LICENSE at the top of 12card.
+
+All of them are compiled from Faust (https://faust.grame.fr). The Faust libraries they use are under the
+STK-4.3 licence or the LGPL with the Faust exception, which leaves the licence of compiled code free.

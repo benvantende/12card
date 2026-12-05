@@ -113,6 +113,8 @@
       state.cardRoot = h;
     }
     renderEditState();
+    // the song was drawn before write access was known: draw its buttons again (song actions, Save and Revert)
+    if (state.selected) { renderInfo(); updateMixHint(); }
   }
 
   $('dirInput').addEventListener('change', async (e) => {
@@ -127,6 +129,7 @@
 
   async function loadEntries(entries, label, keepFolder) {
     $('cardStatus').innerHTML = '<span class="dot off"></span>Reading card…';
+    const carry = mixSave.dirty && state.selected ? mixNow() : null; // an unsaved mix stays on the console
     try {
       const card = await M.loadCard(entries);
       card.label = label;
@@ -137,7 +140,7 @@
       renderCard();
       const keep = keepFolder && card.songs.find((s) => s.folder === keepFolder);
       const first = keep || sortedSongs()[0];
-      if (first) await selectSong(first);
+      if (first) await selectSong(first, keep ? carry : null);
       if (card.warning) toast(card.warning);
       const warn = M.cardIssues(card).filter((i) => i.level === 'warn');
       if (warn.length) toast('⚠ ' + warn[0].msg);
@@ -213,11 +216,13 @@
     }).join('');
   }
 
-  $('songList').addEventListener('click', (e) => {
+  $('songList').addEventListener('click', async (e) => {
     const li = e.target.closest('.song-item');
     if (!li) return;
     const s = state.card.songs.find((x) => x.folder === li.dataset.folder);
-    if (s) selectSong(s);
+    if (!s) return;
+    if (s === state.selected) selectSong(s, mixSave.dirty ? mixNow() : null); // the same song again: reload it, unsaved changes stay
+    else if (await leaveMix()) selectSong(s);
   });
   $('songList').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.classList.contains('song-item')) e.target.click();
@@ -287,10 +292,9 @@
   // ---------- selected song ----------
 
   let selectToken = 0;
-  async function selectSong(s) {
+  async function selectSong(s, carryMix = null) {
     // clicking quickly through songs: only the last one clicked finishes loading
     const token = ++selectToken;
-    await flushMix(); // save the previous song's mix first
     if (token !== selectToken) return;
     state.selected = s;
     if (trim.on) endTrim();
@@ -300,7 +304,7 @@
     renderInfo();
     await player.load(s);
     if (token !== selectToken || state.selected !== s) return;
-    loadSongMix(s);
+    loadSongMix(s, carryMix);
     renderMixer();
     renderTransport();
     renderFx();
@@ -309,22 +313,32 @@
   }
 
   // ---------- mixes saved per song (SETTINGS/<song>.json, "mix") ----------
-  // The console's settings are saved for each song a moment after you change them; a song without its own mix
-  // opens with the factory settings.
-  const mixSave = { timer: 0, folder: null, quiet: false, asked: false, source: 'factory', state: '' };
+  // The mix (console, FX 1 and FX 2, mastering) is saved when you click Save (or Ctrl+S). Revert goes back to the
+  // last saved mix or to the default mix. A song without a saved mix opens with the default mix (config/mixer.js).
+  const mixSave = { quiet: false, asked: false, dirty: false, state: '' };
   const parseMix = (folder) => { try { return JSON.parse((metaOf(folder) || {}).mix || 'null'); } catch (e) { return null; } };
-  function loadSongMix(s) {
+  function loadSongMix(s, carry = null) {
     const own = parseMix(s.folder);
     mixSave.quiet = true;
-    try { player.setMix(own || null); } finally { mixSave.quiet = false; }
-    mixSave.source = own ? 'song' : 'factory';
-    mixSave.state = own ? 'saved' : '';
+    try { player.setMix(carry ? JSON.parse(carry) : own || null); } finally { mixSave.quiet = false; }
+    mixSave.dirty = !!carry;
+    mixSave.state = carry ? 'dirty' : own ? 'saved' : '';
     // snapshots belong to one mixing session: a song opened (again) starts without them
-    if (snaps.folder !== s.folder) { snaps.folder = s.folder; snaps.slots = [null, null, null]; snaps.start = JSON.stringify(player.getMix()); }
+    if (snaps.folder !== s.folder) { snaps.folder = s.folder; snaps.slots = [null, null, null]; }
+    setMixState(mixSave.state);
+  }
+  /** Before leaving a song with an unsaved mix: save, don't save, or stay. False = stay. */
+  async function leaveMix() {
+    if (!mixSave.dirty || !state.selected) return true;
+    const ans = await choose('Unsaved mix', `The mix of "${state.selected.folder}" has changes that are not saved.`,
+      [{ label: 'Cancel', value: null }, { label: "Don't save", value: 'discard' }, { label: 'Save', value: 'save', primary: true }]);
+    if (ans === 'save') return saveMix();
+    if (ans === 'discard') { mixSave.dirty = false; return true; }
+    return false;
   }
 
-  // ---------- snapshots: three quick memories of the console to compare and go back to, plus the mix as it was when the song opened ----------
-  const snaps = { folder: null, slots: [null, null, null], start: null };
+  // ---------- snapshots: three quick memories of the console to compare and go back to (not saved) ----------
+  const snaps = { folder: null, slots: [null, null, null] };
   const mixNow = () => JSON.stringify(player.getMix());
   function renderSnaps() {
     const now = mixNow();
@@ -336,8 +350,6 @@
       b.title = m ? `Snapshot ${i + 1}: click to go back to it${m === now ? ' (the console is on it now)' : ''}. Shift+click or right-click: take it again from the console.`
         : `Snapshot ${i + 1}: click to remember the console as it is now`;
     });
-    const s = $('snapStart');
-    if (s) { s.classList.toggle('current', snaps.start === now); s.title = `The mix as it was when you opened this song${snaps.start === now ? ' (the console is on it now)' : ': click to go back to it'}`; }
   }
   function applySnap(json) {
     player.setMix(JSON.parse(json));
@@ -346,12 +358,11 @@
     renderSnaps();
   }
   function snapClick(i, retake) {
-    if (i === 'start') { if (snaps.start) { applySnap(snaps.start); toast('Back to the mix as it was when you opened the song.'); } return; }
     if (!snaps.slots[i] || retake) { snaps.slots[i] = mixNow(); renderSnaps(); toast(`Snapshot ${i + 1} taken.`); return; }
     applySnap(snaps.slots[i]);
     toast(`Snapshot ${i + 1}.`);
   }
-  ['set', 'setMaster', 'setFx', 'setMastering', 'resetStrip'].forEach((k) => {
+  ['set', 'setMaster', 'setFx', 'setMastering', 'setMasterSlot', 'resetStrip'].forEach((k) => {
     const f = player[k].bind(player);
     player[k] = (...args) => {
       const r = f(...args); mixChanged();
@@ -367,24 +378,25 @@
       mixSave.asked = true;
       state.rootHandle.queryPermission({ mode: 'readwrite' }).then((p) => (p === 'granted' ? p : state.rootHandle.requestPermission({ mode: 'readwrite' }))).catch(() => {});
     }
-    mixSave.folder = state.selected.folder;
-    mixSave.source = 'song';
-    setMixState('saving');
-    clearTimeout(mixSave.timer);
-    mixSave.timer = setTimeout(flushMix, 1500);
+    mixSave.dirty = true;
+    setMixState('dirty');
   }
-  async function flushMix() {
-    clearTimeout(mixSave.timer);
-    const folder = mixSave.folder;
-    if (!folder) return;
-    mixSave.folder = null;
-    const ok = await writeMix(folder, JSON.stringify(player.getMix()));
-    if (state.selected && state.selected.folder === folder) setMixState(ok ? 'saved' : 'unsaved');
+  /** Save the mix with the song (Save button, Ctrl+S). ↶ undoes a save. */
+  async function saveMix() {
+    if (!state.selected || !canEdit()) return false;
+    const folder = state.selected.folder, before = (metaOf(folder) || {}).mix || null, after = JSON.stringify(player.getMix());
+    setMixState('saving');
+    const ok = await writeMix(folder, after);
+    if (state.selected && state.selected.folder === folder) {
+      if (ok) { mixSave.dirty = false; setMixState('saved'); if (before !== after) pushHistory({ kind: 'mix', folder, before, after }); toast(`Mix of "${folder}" saved.`); }
+      else { setMixState('error'); alertBox('Not saved', 'The mix could not be saved on the card (no write access?).'); }
+    }
+    return ok;
   }
   /** Store (or with null, remove) a song's mix in its settings file, without the busy screen. */
   async function writeMix(folder, json) {
     if (!state.cardRoot) return false;
-    if (busy) { await new Promise((r) => setTimeout(r, 500)); if (busy) { mixSave.folder = folder; mixSave.timer = setTimeout(flushMix, 1500); return false; } }
+    if (busy) { await new Promise((r) => setTimeout(r, 500)); if (busy) return false; }
     try {
       if ((await state.rootHandle.queryPermission({ mode: 'readwrite' })) !== 'granted') return false;
       const map = JSON.parse(JSON.stringify(state.card.meta || {}));
@@ -397,14 +409,18 @@
       return true;
     } catch (e) { console.warn('saving the mix failed', e); return false; }
   }
-  /** The save icon in the Multitrack bar: flickers red while saving, green once the song's mix is stored. */
+  /** The Save button in the Multitrack bar: lit when there are unsaved changes. */
   function setMixState(st) {
     mixSave.state = st;
-    const el = $('mixSaveIcon');
+    const el = $('mixSave');
     if (!el) return;
     el.className = `vb-icon mix-save ${st || 'idle'}`;
-    el.title = st === 'saving' ? 'Saving the mix…' : st === 'unsaved' ? 'The mix could not be saved (no write access to the card)'
-      : st === 'saved' ? `The mix is saved with the song (SETTINGS/${state.selected ? state.selected.folder : ''}.json)` : 'Factory settings: change something and it is saved with the song';
+    el.disabled = st !== 'dirty' && st !== 'error';
+    el.title = st === 'dirty' ? 'Save the mix with the song: console, FX 1, FX 2 and mastering (Ctrl+S)'
+      : st === 'saving' ? 'Saving the mix…' : st === 'error' ? 'The mix could not be saved (no write access to the card). Click to try again'
+      : st === 'saved' ? `The mix is saved with the song (SETTINGS/${state.selected ? state.selected.folder : ''}.json)` : 'The default mix: nothing saved for this song yet';
+    const r = $('mixReset');
+    if (r) r.disabled = !mixSave.dirty && !parseMix(state.selected ? state.selected.folder : '');
   }
   $('viewBar').addEventListener('contextmenu', (e) => {
     const b = e.target.closest('.snap[data-snap]');
@@ -413,15 +429,20 @@
   $('viewBar').addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b || !state.selected) return;
-    if (b.dataset.snap) { snapClick(b.dataset.snap === 'start' ? 'start' : +b.dataset.snap, e.shiftKey); return; }
-    await flushMix();
+    if (b.dataset.snap) { snapClick(+b.dataset.snap, e.shiftKey); return; }
     const s = state.selected;
+    if (b.id === 'mixSave') { await saveMix(); return; }
     if (b.id === 'mixReset') {
-      const before = (metaOf(s.folder) || {}).mix || null;
-      if (before && !(await writeMix(s.folder, null))) { alertBox('Not saved', 'The mix could not be reset on the card.'); return; }
-      if (before) pushHistory({ kind: 'mix', folder: s.folder, before, after: null });
-      loadSongMix(s); renderMixer(); renderFx();
-      toast('The console is back on the factory settings for this song. ↶ brings your mix back.');
+      const saved = parseMix(s.folder);
+      const opts = [{ label: 'Cancel', value: null }, { label: 'Default mix', value: 'default' }];
+      if (saved) opts.push({ label: 'Last saved mix', value: 'saved', primary: true });
+      const ans = await choose('Revert the mix', saved
+        ? `Go back to the last saved mix of "${s.folder}", or to the default mix (faders at 0 dB, EQ flat, no sends, no mastering)? Nothing is written to the card until you Save.`
+        : `Go back to the default mix (faders at 0 dB, EQ flat, no sends, no mastering)? Nothing is written to the card until you Save.`, opts);
+      if (!ans) return;
+      if (ans === 'saved') { loadSongMix(s); toast('Back to the last saved mix.'); }
+      else { mixSave.quiet = true; try { player.setMix(null); } finally { mixSave.quiet = false; } mixSave.dirty = true; setMixState('dirty'); toast('Default mix. Save to keep it for this song.'); }
+      renderMixer(); renderFx(); renderSnaps(); tmap.draw();
     }
     updateMixHint();
   });
@@ -429,7 +450,7 @@
   /** How a channel is named in the dropdowns: Track 1 … Track 12, Tracks 7/8, Tracks 9/10, Master 11/12. */
   const channelLabel = (c) => (c.id === '11/12' ? 'Master 11/12' : c.tracks.length === 2 ? `Tracks ${c.id}` : `Track ${c.id}`);
 
-  // ---------- song info box (metadata.txt) ----------
+  // ---------- song info box (SETTINGS/<song>.json) ----------
   const metaOf = (folder) => (state.card && state.card.meta && state.card.meta[folder]) || {};
   /** The song's tempo: BPM from Song info if set, else the Model 12's click setting from song.sys. */
   const songBpm = (s) => { const v = parseFloat(metaOf(s.folder).bpm); return v > 0 ? v : null; };
@@ -828,7 +849,7 @@
     if (h.kind === 'import') return `import onto ${h.dstId} in "${h.folder}"`;
     if (h.kind === 'export') return `export ${h.files.map((f) => f.name).join(', ')}`;
     if (h.kind === 'meta') return `song info of "${h.folder}"`;
-    if (h.kind === 'mix') return `reset mix of "${h.folder}"`;
+    if (h.kind === 'mix') return `saving the mix of "${h.folder}"`;
     if (h.kind === 'newsong') return `new song "${h.folder}" with ${h.label.replace(/^MUSIC\//, '')}`;
     if (h.kind === 'protect') return `${h.on ? 'protect' : 'unprotect'} "${h.folder}"`;
     if (h.kind === 'dup') return `duplicate "${h.from}" → "${h.to}"`;
@@ -1871,7 +1892,16 @@
     checkAbort = new AbortController();
     const t0 = performance.now();
     let last = 0;
-    const res = await window.CardIO.checkAllFiles(state.card.entries, (done, total, path) => {
+    // list the card again: files 12card wrote since opening (song info, mixes) have new sizes
+    let entries = state.card.entries;
+    if (state.rootHandle) {
+      try {
+        const old = new Map(state.card.entries.map((e) => [e.path, e]));
+        entries = (await walkHandle(state.rootHandle, '', 0, [])).map((e) => { const o = old.get(e.path); if (!o) return e; o.size = e.size; return o; });
+        state.card.entries = entries;
+      } catch (e) { /* keep the list from opening */ }
+    }
+    const res = await window.CardIO.checkAllFiles(entries, (done, total, path) => {
       const now = performance.now();
       if (now - last < 100) return;
       last = now;
@@ -1881,7 +1911,7 @@
     let wr = null;
     if (canWrite && !res.aborted) {
       $('checkFile').textContent = 'Checking which files can be changed…';
-      wr = await window.CardIO.checkWritable(state.card.entries, state.cardRoot, (i, n, path) => {
+      wr = await window.CardIO.checkWritable(entries, state.cardRoot, (i, n, path) => {
         const now = performance.now();
         if (now - last < 100) return;
         last = now;
@@ -1946,7 +1976,11 @@
   $('alertOk').addEventListener('click', () => $('alertDlg').close());
 
   // block closing the tab while something is being written
-  window.addEventListener('beforeunload', (e) => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => { if (busy || mixSave.dirty) { e.preventDefault(); e.returnValue = ''; } }); // the browser asks before leaving with an unsaved mix
+  // Ctrl+S (⌘S): save the mix
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); if (mixSave.dirty && state.selected) saveMix(); }
+  });
 
   // show the player display only once everything is loaded and painted (no dark frame while the app window opens)
   (function revealLcd() {
@@ -2105,7 +2139,7 @@
     readout.box.style.transform = `translate(${Math.round(Math.max(4, Math.min(innerWidth - b.width - 4, x)))}px, ${Math.round(Math.max(4, y))}px)`;
   }
   function hideReadout(el) { if (readout.busy || (el && readout.el !== el)) return; readout.box.hidden = true; readout.el = null; }
-  const readoutTarget = (e) => e.target.closest && e.target.closest('.knob, .fader, #masterFader, .fx-fader');
+  const readoutTarget = (e) => e.target.closest && e.target.closest('.knob:not(.pk), .fader, #masterFader, .fx-fader');
   document.addEventListener('pointerover', (e) => { const el = readoutTarget(e); if (el && !readout.busy) showReadout(el); });
   document.addEventListener('pointerout', (e) => { const el = readoutTarget(e); if (el && !(e.relatedTarget && el.contains(e.relatedTarget))) hideReadout(el); });
   // while you turn or slide, it stays up (even when the pointer leaves the control)
@@ -2127,7 +2161,14 @@
   const FX = window.FX;
   const FXP = ['fx', 'fx2'];                 // element id prefix of FX 1 and FX 2
   const SENDS = ['fx', 'fx2'];               // the channel knob that feeds each effect
-  for (const p of FXP) $(p + 'Type').innerHTML = FX.TYPES.map((t, i) => `<option value="${t.id}">${i + 1}. ${esc(t.name)}</option>`).join('');
+  // the Model 12's own 16 types (numbered as on the unit); FX 1 also offers the open-source plugins
+  // FX 1: the open-source plugins, grouped by kind; FX 2: the Model 12's own 16 types, numbered as on the unit
+  {
+    const plugs = FX.TYPES.filter((t) => t.plug), kinds = [...new Set(plugs.map((t) => window.Plug.get(t.plug).kind || 'Other'))];
+    $('fxType').innerHTML = kinds.map((k) => `<optgroup label="${esc(k)}">${plugs.filter((t) => (window.Plug.get(t.plug).kind || 'Other') === k)
+      .map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</optgroup>`).join('');
+    $('fx2Type').innerHTML = FX.TYPES.filter((t) => !t.plug).map((t, i) => `<option value="${t.id}">${i + 1}. ${esc(t.name)}</option>`).join('');
+  }
 
   function renderFx() {
     renderMastering();
@@ -2140,7 +2181,15 @@
       $(p + 'Param').step = info.steps ? String(1 / info.steps) : '0.001';
       $(p + 'Param').value = s.param;
       $(p + 'ParamValue').textContent = info.show(s.param);
+      const plug = FX.byId(s.type).plug;
       $(p + 'TempoRow').style.visibility = info.label === 'TIME' ? '' : 'hidden'; // keeps its space, so the box never changes height
+      if (plug) { // FX 1: no slider; the plugin window holds its controls (what goes in the slider's place is still open)
+        const pl = window.Plug.get(plug);
+        $(p + 'Param').closest('.fx-row').hidden = true;
+        $(p + 'PlugRow').hidden = false;
+        $(p + 'ParamValue').textContent = `${pl.kind || 'Plugin'} · ${pl.engine === 'faust' ? 'Faust' : 'Airwindows'}`;
+        $(p + 'ParamValue').title = pl.description || '';
+      }
       $(p + 'Tempo').value = s.tempo;
       $(p + 'TempoReset').disabled = s.tempoFromSong || !st;
       $(p + 'TempoReset').textContent = st ? `song (${fmtBpm(st)})` : 'song';
@@ -2152,6 +2201,153 @@
     });
     $('fxBox').classList.toggle('in-use', [0, 1].some((n) => $('fxTab' + n).classList.contains('in-use')));
     showFxTab(fxTab);
+    renderPlugWin();
+  }
+
+  // ---------- the plugin window: all of an FX 1 plugin's controls, like a plugin window in a DAW ----------
+  const pw = { open: false, id: null, drag: null };
+  // general controls (levels and mix) look different from the plugin's own sound controls
+  const UTIL_PARAM = /^(dry\/wet|wet|dry|mix|input|output|in|out|level|gain|volume)$/i;
+  const plugNow = () => { const t = FX.byId(player.fxs[0].type); return t.plug ? window.Plug.get(t.plug) : null; };
+  function plugValuesNow() { return FX.plugValues(player.fxs[0]); }
+  function openPlugWin() {
+    const p = plugNow();
+    if (!p) return;
+    pw.open = true;
+    window.Plug.prepareDisplay(p.id).then(() => renderPlugWin()).catch(() => {});
+    showFxTab(0);
+    renderPlugWin();
+    $('plugWin').hidden = false;
+    try { const xy = JSON.parse(localStorage.getItem('tmm.plugWin') || 'null'); if (xy) placePlugWin(xy.x, xy.y); } catch (e) { /* storage off */ }
+    placePlugWin(parseFloat($('plugWin').style.left) || null, parseFloat($('plugWin').style.top) || null);
+  }
+  function closePlugWin() { pw.open = false; $('plugWin').hidden = true; closePlugList(); }
+  function placePlugWin(x, y) {
+    const w = $('plugWin'), r = w.getBoundingClientRect();
+    if (x === null || y === null) { const fx = $('fxBox').getBoundingClientRect(); x = fx.left - r.width - 14; y = fx.top; }
+    x = Math.max(8, Math.min(window.innerWidth - r.width - 8, x));
+    y = Math.max(8, Math.min(window.innerHeight - r.height - 8, y));
+    w.style.left = x + 'px'; w.style.top = y + 'px';
+  }
+  function renderPlugWin() {
+    if (!pw.open) return;
+    const p = plugNow();
+    if (!p) return closePlugWin();
+    const vals = plugValuesNow();
+    if (pw.id !== p.id) {
+      pw.id = p.id;
+      $('pwTitle').textContent = p.name;
+      $('pwDesc').textContent = p.description || '';
+      $('pwBy').textContent = p.engine === 'faust' ? p.licence : 'Airwindows (Chris Johnson) · MIT licence';
+      $('pwBy').parentElement.title = $('pwBy').textContent;
+      $('pwSource').href = p.source;
+      const C = 2 * Math.PI * 22, arc = 0.75 * C;
+      $('pwKnobs').innerHTML = p.params.map((q, i) => `<div class="pk-cell">
+        <div class="pk-head"><span class="pk-name">${esc(q.show || q.name)}</span></div>
+        <div class="pk${UTIL_PARAM.test(q.show || q.name) ? ' util' : ''}" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="1" data-i="${i}" aria-label="${esc(q.show || q.name)}" ${q.hint ? `title="${esc(q.hint)}"` : ''}>
+          <svg viewBox="0 0 56 56" aria-hidden="true">
+            <circle class="pk-track" cx="28" cy="28" r="22" stroke-dasharray="${arc} ${C}" transform="rotate(135 28 28)"/>
+            <circle class="pk-arc" cx="28" cy="28" r="22" stroke-dasharray="0 ${C}" transform="rotate(135 28 28)"/>
+            <circle class="pk-face" cx="28" cy="28" r="15.5"/>
+            <line class="pk-ptr" x1="28" y1="28" x2="28" y2="15.5"/>
+          </svg>
+        </div>
+        <div class="pk-value"></div></div>`).join('');
+    }
+    $('pwKnobs').querySelectorAll('.pk').forEach((el) => {
+      const i = +el.dataset.i, q = p.params[i], v = vals[q.name];
+      const C = 2 * Math.PI * 22;
+      el.querySelector('.pk-arc').setAttribute('stroke-dasharray', `${0.75 * C * v} ${C}`);
+      el.querySelector('.pk-ptr').setAttribute('transform', `rotate(${-135 + 270 * v} 28 28)`);
+      const text = window.Plug.display(p.id, i, v);
+      el.setAttribute('aria-valuenow', v.toFixed(3)); el.setAttribute('aria-valuetext', text);
+      el.parentElement.querySelector('.pk-value').textContent = text;
+      el.classList.toggle('changed', Math.abs(v - q.def) > 1e-6);
+    });
+  }
+  function setPlugValue(i, v) {
+    const p = plugNow();
+    if (!p) return;
+    const vals = plugValuesNow();
+    vals[p.params[i].name] = Math.max(0, Math.min(1, v));
+    fxChange(0, 'plug', vals);
+  }
+  $('fxPlugOpen').addEventListener('click', () => (pw.open ? closePlugWin() : openPlugWin()));
+  $('pwClose').addEventListener('click', closePlugWin);
+  // ‹ › step through the FX 1 plugins in the order of the Effect list
+  function stepPlugin(dir) {
+    const ids = [...$('fxType').options].map((o) => o.value), i = ids.indexOf(player.fxs[0].type);
+    fxChange(0, 'type', ids[(i + dir + ids.length) % ids.length]);
+  }
+  // the plugin list under the name in the title bar (grouped by kind, like the Effect list on the card)
+  function openPlugList() {
+    const cur = player.fxs[0].type, list = $('pwList');
+    list.innerHTML = [...$('fxType').querySelectorAll('optgroup')].map((g) => `<div class="pl-group">${esc(g.label)}</div>` +
+      [...g.children].map((o) => { const p = window.Plug.get(FX.byId(o.value).plug);
+        return `<div class="pl-item${o.value === cur ? ' on' : ''}" role="option" aria-selected="${o.value === cur}" data-type="${esc(o.value)}" title="${esc(p.description || '')}">
+          <span>${esc(o.textContent)}</span><small>${p.engine === 'faust' ? 'Faust' : 'Airwindows'}</small></div>`; }).join('')).join('');
+    list.hidden = false;
+    $('pwPick').setAttribute('aria-expanded', 'true');
+    const on = list.querySelector('.pl-item.on') || list.querySelector('.pl-item');
+    on.classList.add('hi'); on.scrollIntoView({ block: 'nearest' });
+    list.focus();
+  }
+  function closePlugList() { $('pwList').hidden = true; $('pwPick').setAttribute('aria-expanded', 'false'); }
+  function pickPlugin(type) { closePlugList(); if (type && type !== player.fxs[0].type) fxChange(0, 'type', type); }
+  $('pwPick').addEventListener('click', () => ($('pwList').hidden ? openPlugList() : closePlugList()));
+  $('pwList').addEventListener('click', (e) => { const it = e.target.closest('.pl-item'); if (it) pickPlugin(it.dataset.type); });
+  $('pwList').addEventListener('pointermove', (e) => {
+    const it = e.target.closest('.pl-item'); if (!it) return;
+    $('pwList').querySelectorAll('.pl-item.hi').forEach((x) => x !== it && x.classList.remove('hi')); it.classList.add('hi');
+  });
+  $('pwList').addEventListener('keydown', (e) => {
+    const items = [...$('pwList').querySelectorAll('.pl-item')], i = items.findIndex((x) => x.classList.contains('hi'));
+    const go = (j) => { items.forEach((x) => x.classList.remove('hi')); items[j].classList.add('hi'); items[j].scrollIntoView({ block: 'nearest' }); };
+    if (e.key === 'ArrowDown') { e.preventDefault(); go((i + 1) % items.length); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); go((i - 1 + items.length) % items.length); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (items[i]) pickPlugin(items[i].dataset.type); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePlugList(); $('pwPick').focus(); }
+  });
+  document.addEventListener('pointerdown', (e) => { if (!$('pwList').hidden && !e.target.closest('#pwList, #pwPick')) closePlugList(); });
+  $('pwPrev').addEventListener('click', () => stepPlugin(-1));
+  $('pwNext').addEventListener('click', () => stepPlugin(1));
+  $('pwReset').addEventListener('click', () => { const p = plugNow(); if (p) fxChange(0, 'plug', window.Plug.defaults(p.id)); });
+  {
+    const knobs = $('pwKnobs');
+    let kd = null;
+    const valueOf = (el) => plugValuesNow()[plugNow().params[+el.dataset.i].name];
+    knobs.addEventListener('pointerdown', (e) => {
+      const el = e.target.closest('.pk'); if (!el) return;
+      el.setPointerCapture(e.pointerId); el.focus();
+      kd = { el, y: e.clientY, v: valueOf(el) };
+    });
+    knobs.addEventListener('pointermove', (e) => { if (kd) setPlugValue(+kd.el.dataset.i, kd.v + (kd.y - e.clientY) / (e.shiftKey ? 800 : 200)); });
+    knobs.addEventListener('pointerup', () => (kd = null));
+    knobs.addEventListener('wheel', (e) => {
+      const el = e.target.closest('.pk'); const d = e.deltaY || e.deltaX; if (!el || !d) return;
+      e.preventDefault();
+      setPlugValue(+el.dataset.i, valueOf(el) + (d < 0 ? 1 : -1) * (e.shiftKey ? 0.05 : 0.01));
+    }, { passive: false });
+    knobs.addEventListener('dblclick', (e) => { const el = e.target.closest('.pk'); if (el) setPlugValue(+el.dataset.i, plugNow().params[+el.dataset.i].def); });
+    knobs.addEventListener('keydown', (e) => {
+      const el = e.target.closest('.pk'); if (!el) return;
+      const dir = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -1 : 0;
+      if (dir) { e.preventDefault(); setPlugValue(+el.dataset.i, valueOf(el) + dir * (e.shiftKey ? 0.05 : 0.01)); }
+    });
+    // move the window by its title bar
+    $('plugWin').querySelector('.pw-bar').addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button, .pw-list')) return; // buttons and the plugin list are not handles for moving
+      const r = $('plugWin').getBoundingClientRect();
+      pw.drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    });
+    $('plugWin').querySelector('.pw-bar').addEventListener('pointermove', (e) => { if (pw.drag) placePlugWin(e.clientX - pw.drag.dx, e.clientY - pw.drag.dy); });
+    $('plugWin').querySelector('.pw-bar').addEventListener('pointerup', () => {
+      pw.drag = null;
+      try { localStorage.setItem('tmm.plugWin', JSON.stringify({ x: parseFloat($('plugWin').style.left), y: parseFloat($('plugWin').style.top) })); } catch (e) { /* storage off */ }
+    });
+    $('plugWin').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePlugWin(); } });
+    window.addEventListener('resize', () => { if (pw.open) placePlugWin(parseFloat($('plugWin').style.left), parseFloat($('plugWin').style.top)); });
   }
 
   // ---------- mastering on the main output (presets in config/mastering.js) ----------
@@ -2162,13 +2358,154 @@
     const m = player.mastering;
     const p = m.preset && MCFG.presets.find((x) => x.id === m.preset);
     $('mstPreset').value = p ? p.id : '';
+    const on = player._masterStack().length > 0, edited = player.masteringEdited();
     $('mstAmount').value = m.amount;
-    $('mstAmount').disabled = !p;
-    $('mstAmountValue').textContent = p ? `${Math.round(m.amount * 100)}%` : '';
-    $('mstDesc').textContent = p ? p.description || '' : 'No mastering: the main output as it is.';
+    $('mstAmount').disabled = !on;
+    $('mstAmountValue').textContent = on ? `${Math.round(m.amount * 100)}%` : '';
+    $('mstDesc').textContent = !on ? 'No mastering: the main output as it is.'
+      : edited ? `${p ? p.name + ', edited' : 'Your own stack'}: ${player._masterStack().map((x) => window.Plug.get(x.module).name).join(' → ')}.`
+      : p.description || '';
     $('mstDesc').title = $('mstDesc').textContent;
     $('mstLoud').value = m.loudness == null ? '' : String(m.loudness);
-    $('masterPanel').classList.toggle('in-use', !!p);
+    $('masterPanel').classList.toggle('in-use', on);
+    renderStack();
+  }
+
+  // ---------- the mastering stack: a row of cards, one per slot (like the xd500 panel) ----------
+  const ms = { open: false, cards: new Set(['tone']) };
+  const RING_C = 2 * Math.PI * 22;
+  const ringKnob = (q, i, cls) => `<div class="pk-cell">
+      <div class="pk-head"><span class="pk-name">${esc(q.show || q.name)}</span></div>
+      <div class="pk${cls}" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="1" data-i="${i}" aria-label="${esc(q.show || q.name)}" ${q.hint ? `title="${esc(q.hint)}"` : ''}>
+        <svg viewBox="0 0 56 56" aria-hidden="true">
+          <circle class="pk-track" cx="28" cy="28" r="22" stroke-dasharray="${0.75 * RING_C} ${RING_C}" transform="rotate(135 28 28)"/>
+          <circle class="pk-arc" cx="28" cy="28" r="22" stroke-dasharray="0 ${RING_C}" transform="rotate(135 28 28)"/>
+          <circle class="pk-face" cx="28" cy="28" r="15.5"/>
+          <line class="pk-ptr" x1="28" y1="28" x2="28" y2="15.5"/>
+        </svg>
+      </div>
+      <div class="pk-value"></div></div>`;
+  function setRing(el, v, text, def) {
+    el.querySelector('.pk-arc').setAttribute('stroke-dasharray', `${0.75 * RING_C * v} ${RING_C}`);
+    el.querySelector('.pk-ptr').setAttribute('transform', `rotate(${-135 + 270 * v} 28 28)`);
+    el.setAttribute('aria-valuenow', v.toFixed(3)); el.setAttribute('aria-valuetext', text);
+    el.parentElement.querySelector('.pk-value').textContent = text;
+    el.classList.toggle('changed', Math.abs(v - def) > 1e-6);
+  }
+  const slotCfg = (id) => MCFG.slots.find((x) => x.id === id);
+  const slotVals = (sl) => window.Player.slotValues(sl, player.mastering.stack[sl.id]);
+  function slotSummary(sl) {
+    const st = player.mastering.stack[sl.id], p = window.Plug.get(st.module);
+    if (!st.on) return 'off';
+    const v = slotVals(sl);
+    return p.params.slice(0, 2).map((q, i) => `${q.show || q.name} ${window.Plug.display(p.id, i, v[q.name])}`).join(' · ') || 'on';
+  }
+  function openStack() {
+    ms.open = true;
+    $('mstStack').hidden = false;
+    $('mstOpen').classList.add('on');
+    $('mixer').inert = true;
+    Promise.all(MCFG.slots.flatMap((sl) => sl.modules).map((id) => window.Plug.prepareDisplay(id))).then(renderStack).catch(() => {});
+    renderStack(true);
+  }
+  function closeStack() { ms.open = false; $('mstStack').hidden = true; $('mixer').inert = false; $('mstOpen').classList.remove('on'); }
+  function renderStack(rebuild) {
+    if (!ms.open) return;
+    const m = player.mastering, p = m.preset && MCFG.presets.find((x) => x.id === m.preset);
+    $('msPreset').textContent = p ? p.name + (player.masteringEdited() ? ' · edited' : '') : player._masterStack().length ? 'Your own stack' : 'Off';
+    $('msRevert').disabled = !player.masteringEdited();
+    const wrap = $('msCards');
+    const sig = MCFG.slots.map((sl) => { const st = m.stack[sl.id]; return sl.id + st.module + st.on + ms.cards.has(sl.id); }).join('|');
+    if (rebuild || wrap.dataset.sig !== sig) {
+      wrap.dataset.sig = sig;
+      wrap.innerHTML = MCFG.slots.map((sl) => {
+        const st = m.stack[sl.id], pl = window.Plug.get(st.module), open = ms.cards.has(sl.id);
+        if (!open) return `<div class="ms-card fold${st.on ? ' on' : ''}" data-slot="${sl.id}" tabindex="0" role="button" aria-expanded="false" title="${esc(sl.name)}: click to open (Ctrl/Shift-click keeps others open)">
+            <span class="ms-led"></span><span class="ms-vert"><b>${esc(sl.name.toUpperCase())}</b> · ${esc(pl.name)} <span class="ms-sum"></span></span></div>`;
+        return `<div class="ms-card open${st.on ? ' on' : ''}" data-slot="${sl.id}">
+          <div class="ms-head">
+            <b>${esc(sl.name.toUpperCase())}</b>
+            <button type="button" class="ms-power${st.on ? ' on' : ''}" data-act="power" aria-pressed="${st.on}" title="${st.on ? 'On: click to bypass this slot' : 'Off: click to switch this slot on'}">${st.on ? 'ON' : 'OFF'}</button>
+            <button type="button" class="ms-fold" data-act="fold" title="Fold this card" aria-label="Fold">‹</button>
+          </div>
+          <div class="ms-mods" role="radiogroup" aria-label="${esc(sl.name)} module">${sl.modules.map((id) => `<button type="button" class="ms-mod${id === st.module ? ' sel' : ''}" data-act="module" data-mod="${id}" role="radio" aria-checked="${id === st.module}"${st.on ? '' : ' disabled'} title="${esc(window.Plug.get(id).description || '')}">${esc(window.Plug.get(id).name)}</button>`).join('')}</div>
+          <div class="ms-knobs"${st.on ? '' : ' inert title="Switch the slot on to use its controls"'}>${pl.params.length ? pl.params.map((q, i) => ringKnob(q, i, UTIL_PARAM.test(q.show || q.name) ? ' util' : '')).join('') : '<p class="ms-none">No controls: it just works.</p>'}</div>
+          <p class="ms-desc">${esc(pl.description || '')}</p>
+        </div>`;
+      }).join('');
+    }
+    wrap.querySelectorAll('.ms-card').forEach((card) => {
+      const sl = slotCfg(card.dataset.slot), st = m.stack[sl.id], pl = window.Plug.get(st.module), v = slotVals(sl);
+      if (card.classList.contains('fold')) { card.querySelector('.ms-sum').textContent = slotSummary(sl); return; }
+      card.querySelectorAll('.pk').forEach((el) => {
+        const i = +el.dataset.i, q = pl.params[i];
+        const def = Object.assign(window.Plug.defaults(pl.id), (sl.defaults || {})[pl.id] || {})[q.name];
+        setRing(el, v[q.name], window.Plug.display(pl.id, i, v[q.name]), def);
+      });
+    });
+  }
+  function stackKnobSet(card, i, value) {
+    const sl = slotCfg(card.dataset.slot), q = window.Plug.get(player.mastering.stack[sl.id].module).params[i];
+    player.setMasterSlot(sl.id, { values: { [q.name]: Math.max(0, Math.min(1, value)) } });
+    renderMastering();
+  }
+  $('mstOpen').addEventListener('click', () => (ms.open ? closeStack() : openStack()));
+  $('msClose').addEventListener('click', closeStack);
+  $('msRevert').addEventListener('click', () => { player.setMastering('preset', player.mastering.preset); renderMastering(); });
+  {
+    const wrap = $('msCards');
+    let kd = null;
+    const knobVal = (el) => { const card = el.closest('.ms-card'), sl = slotCfg(card.dataset.slot); return slotVals(sl)[window.Plug.get(player.mastering.stack[sl.id].module).params[+el.dataset.i].name]; };
+    wrap.addEventListener('click', (e) => {
+      const card = e.target.closest('.ms-card'); if (!card) return;
+      const id = card.dataset.slot, act = e.target.closest('[data-act]');
+      if (card.classList.contains('fold')) {
+        if (!(e.ctrlKey || e.metaKey || e.shiftKey)) ms.cards.clear();
+        ms.cards.add(id); renderStack(); return;
+      }
+      if (!act) return;
+      if (act.dataset.act === 'fold') { ms.cards.delete(id); renderStack(); }
+      else if (act.dataset.act === 'power') { player.setMasterSlot(id, { on: !player.mastering.stack[id].on }); renderMastering(); }
+      else if (act.dataset.act === 'module') { player.setMasterSlot(id, { module: act.dataset.mod }); renderMastering(); }
+    });
+    wrap.addEventListener('keydown', (e) => {
+      const card = e.target.closest('.ms-card.fold');
+      if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); card.click(); return; }
+      const el = e.target.closest('.pk'); if (!el) return;
+      const dir = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -1 : 0;
+      if (dir) { e.preventDefault(); stackKnobSet(el.closest('.ms-card'), +el.dataset.i, knobVal(el) + dir * (e.shiftKey ? 0.05 : 0.01)); }
+    });
+    wrap.addEventListener('pointerdown', (e) => {
+      const el = e.target.closest('.pk'); if (!el) return;
+      el.setPointerCapture(e.pointerId); el.focus();
+      kd = { el, y: e.clientY, v: knobVal(el) };
+    });
+    wrap.addEventListener('pointermove', (e) => { if (kd) stackKnobSet(kd.el.closest('.ms-card'), +kd.el.dataset.i, kd.v + (kd.y - e.clientY) / (e.shiftKey ? 800 : 200)); });
+    wrap.addEventListener('pointerup', () => (kd = null));
+    wrap.addEventListener('wheel', (e) => {
+      const el = e.target.closest('.pk'); const d = e.deltaY || e.deltaX; if (!el || !d) return;
+      e.preventDefault();
+      stackKnobSet(el.closest('.ms-card'), +el.dataset.i, knobVal(el) + (d < 0 ? 1 : -1) * (e.shiftKey ? 0.05 : 0.01));
+    }, { passive: false });
+    wrap.addEventListener('dblclick', (e) => {
+      const el = e.target.closest('.pk'); if (!el) return;
+      const card = el.closest('.ms-card'), sl = slotCfg(card.dataset.slot), pl = window.Plug.get(player.mastering.stack[sl.id].module), q = pl.params[+el.dataset.i];
+      stackKnobSet(card, +el.dataset.i, Object.assign(window.Plug.defaults(pl.id), (sl.defaults || {})[pl.id] || {})[q.name]);
+    });
+    // [ ] step the open card; Esc closes; M opens and closes
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.target.isContentEditable || document.querySelector('dialog[open]')) return;
+      if ((e.key === 'm' || e.key === 'M') && state.selected) { e.preventDefault(); ms.open ? closeStack() : openStack(); return; }
+      if (!ms.open) return;
+      if (e.key === 'Escape') { e.preventDefault(); closeStack(); return; }
+      if (e.key === '[' || e.key === ']') {
+        if (typeof trim !== 'undefined' && trim.on) return; // trim mode uses [ ] for its edges
+        e.preventDefault();
+        const ids = MCFG.slots.map((x) => x.id), cur = ids.findIndex((x) => ms.cards.has(x));
+        const next = ids[((cur < 0 ? 0 : cur) + (e.key === ']' ? 1 : -1) + ids.length) % ids.length];
+        ms.cards = new Set([next]); renderStack();
+      }
+    });
   }
   $('mstPreset').addEventListener('change', (e) => { player.setMastering('preset', e.target.value || null); renderMastering(); });
   $('mstAmount').addEventListener('input', (e) => { player.setMastering('amount', parseFloat(e.target.value)); renderMastering(); });
@@ -2219,7 +2556,7 @@
   }
   // the mode buttons also bring you back from a mixdown to the song
   async function chooseMode(mode) {
-    if (mix.active && state.selected) await selectSong(state.selected);
+    if (mix.active && state.selected) await selectSong(state.selected, mixSave.dirty ? mixNow() : null);
     setMode(mode);
   }
   $('modeMain').addEventListener('click', () => chooseMode('main'));
@@ -2233,7 +2570,7 @@
     else if (player.mode === 'main') { ic = 'waveform'; title = 'Main mix'; sub = 'The recorded mix on tracks 11/12 · the console is not in use'; }
     else { ic = 'sliders'; title = 'Multitrack'; sub = 'Channels 1–10 through the preview console · 11/12 has its own strip'; }
     const actions = !mix.active && player.mode === 'multi' && state.selected
-      ? `<span class="vb-snaps" role="group" aria-label="Snapshots">${[0, 1, 2].map((i) => `<button type="button" class="vb-icon snap" id="snap${i}" data-snap="${i}" aria-label="Snapshot ${i + 1}">${icon('camera')}<i>${i + 1}</i></button>`).join('')}<button type="button" class="vb-icon snap start" id="snapStart" data-snap="start" aria-label="The mix when the song was opened">${icon('flag')}</button></span><span class="vb-mix"><span id="mixSaveIcon" class="vb-icon mix-save idle">${icon('save')}</span>${canEdit() ? `<button type="button" class="vb-icon" id="mixReset" title="Reset the console to the factory settings for this song (↶ undoes it)">${icon('rotateCcw')}</button>` : ''}</span>` : '';
+      ? `<span class="vb-snaps" role="group" aria-label="Snapshots">${[0, 1, 2].map((i) => `<button type="button" class="vb-icon snap" id="snap${i}" data-snap="${i}" aria-label="Snapshot ${i + 1}">${icon('camera')}<i>${i + 1}</i></button>`).join('')}</span><span class="vb-mix">${canEdit() ? `<button type="button" class="vb-icon mix-save idle" id="mixSave" aria-label="Save the mix" disabled>${icon('save')}</button><button type="button" class="vb-icon" id="mixReset" aria-label="Revert the mix" title="Revert: back to the last saved mix, or to the default mix">${icon('rotateCcw')}</button>` : ''}</span>` : '';
     v.innerHTML = `${icon(ic)}<b>${title}</b><span>${sub}</span>${actions}`;
     if (actions) { setMixState(mixSave.state); renderSnaps(); }
     v.dataset.view = mix.active ? 'mixdown' : player.mode;
@@ -2541,4 +2878,49 @@
       note.textContent = 'This browser can read the card. Renaming songs needs a Chromium browser such as Chrome, Edge, Vivaldi, or Brave with its file-system-access flag on.';
     }
   })();
+
+  // ---------- tooltips: the element's title, shown as a raised card with a green edge (same family as the xd500 app) ----------
+  {
+    const tip = Object.assign(document.createElement('div'), { className: 'tip' });
+    tip.setAttribute('role', 'tooltip');
+    document.body.append(tip);
+    let cur = null, held = '', timer = 0;
+    const watch = new MutationObserver(() => { // the title changed while the tip is up (e.g. the Save button): follow it
+      if (!cur || !cur.hasAttribute('title')) return;
+      held = cur.getAttribute('title'); cur.removeAttribute('title');
+      if (held) { tip.textContent = held; place(); } else hide();
+    });
+    function place() {
+      if (!cur || !cur.isConnected) return hide();
+      tip.classList.toggle('wide', held.length > 40);
+      const r = cur.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+      tip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
+      tip.style.top = `${r.bottom + 9 + h < innerHeight - 4 ? r.bottom + 9 : Math.max(4, r.top - 9 - h)}px`;
+    }
+    function hide() {
+      clearTimeout(timer); tip.classList.remove('show'); watch.disconnect();
+      if (cur && held && !cur.hasAttribute('title')) cur.setAttribute('title', held); // give the title back
+      cur = null; held = '';
+    }
+    function show(el) {
+      if (el === cur) return;
+      hide();
+      const t = el.getAttribute('title');
+      if (!t) return;
+      cur = el; held = t; el.removeAttribute('title'); // no native tooltip next to ours
+      const host = el.closest('dialog[open]') || document.body; // modal dialogs sit in the top layer: the tip goes in with them
+      if (tip.parentNode !== host) host.append(tip);
+      watch.observe(el, { attributes: true, attributeFilter: ['title'] });
+      timer = setTimeout(() => { if (cur !== el || el.disabled) return; tip.textContent = held; tip.style.left = '0px'; tip.style.top = '0px'; place(); tip.classList.add('show'); }, 250);
+    }
+    document.addEventListener('pointerover', (e) => {
+      const el = e.target.closest && e.target.closest('[title]');
+      if (el) show(el); else if (cur && !cur.contains(e.target)) hide();
+    });
+    document.addEventListener('pointerout', (e) => { if (cur && (!e.relatedTarget || !cur.contains(e.relatedTarget))) hide(); });
+    document.addEventListener('focusin', (e) => { const el = e.target.closest && e.target.closest('[title]'); if (el && el.matches(':focus-visible')) show(el); });
+    document.addEventListener('focusout', () => hide());
+    for (const ev of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(ev, () => { if (cur) hide(); }, { capture: true, passive: true });
+    window.addEventListener('scroll', () => { if (cur) hide(); }, { capture: true, passive: true });
+  }
 })();

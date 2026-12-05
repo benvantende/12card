@@ -27,7 +27,15 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
 
 /* top */
 .topbar { display: flex; align-items: center; gap: 12px; padding: 12px 18px; background: var(--panel); border-bottom: 1px solid var(--line); }
-.topbar h1 { font-size: 20px; font-weight: 500; margin: 0; }
+/* Montserrat (SIL Open Font License, see fonts/OFL-Montserrat.txt), bundled so it works offline: the logo, as in the xd500 app. */
+@font-face { font-family: "Montserrat"; src: url("fonts/montserrat.woff") format("woff"); font-weight: 100 900; font-display: swap; }
+.topbar h1 { margin: 0; }
+.brand { display: flex; align-items: baseline; gap: 12px; min-width: 0; font-weight: normal; }
+.brand .logomark { align-self: center; width: 26px; height: 26px; border-radius: 6px; flex: none; }
+.logo { font: 800 21px "Montserrat", system-ui, sans-serif; letter-spacing: -.3px; color: var(--text); margin-left: -4px; }
+.logo b { color: var(--knob-fx); font-weight: 700; }
+.brand .tagline { font: 700 15px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); white-space: nowrap; margin-left: -2px; }
+@media (max-width: 1100px) { .brand .tagline { display: none; } }
 .readonly-badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
 .spacer { flex: 1; }
 .btn { background: var(--panel-2); border: 1px solid var(--line); padding: 7px 14px; border-radius: 8px; cursor: pointer; }
@@ -233,7 +241,7 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
 .master-panel .fx-row input[type=range] { accent-color: var(--accent); }
 .master-panel.in-use { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .master-panel .mst-desc { font-size: 11px; line-height: 1.35; height: calc(2 * 1.35em); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.master-panel #mstAmountValue, .fx-box .fx-value { min-height: 1.3em; }
+.master-panel #mstAmountValue, .fx-box .fx-value { height: 1.3em; line-height: 1.3em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } /* fixed: an empty value line must not change the height */
 .fx-hint:empty { display: none; }
 .master-panel select { min-width: 0; }
 /* the console and the right column scroll on their own */
@@ -315,8 +323,9 @@ dialog h3 { margin: 0 0 12px; }
 .fx-row > * { min-width: 0; }
 .fx-row select { width: 100%; }
 .transport > * { flex-shrink: 0; } /* nothing gets squashed */
-.fx-pane { display: grid; gap: 8px; }
-.fx-pane[hidden] { display: none; }
+.fx-pane { display: grid; gap: 8px; align-content: start; grid-row: 2; grid-column: 1; }
+/* both panes share one cell, the hidden one invisible: the box is always as tall as the taller pane, so it never jumps */
+.fx-pane[hidden] { display: grid !important; visibility: hidden; }
 .fx-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: -4px -2px 2px; }
 .fx-tab { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
   padding: 4px 6px 6px; font: inherit; font-size: 11px; font-weight: 700; letter-spacing: .8px; color: var(--muted); cursor: pointer; }
@@ -510,12 +519,16 @@ dialog h3 { margin: 0 0 12px; }
 /* Multitrack bar: whose mix is on the console, and actions */
 .view-bar .vb-mix { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
 .view-bar .vb-icon { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 6px; color: var(--muted); background: none; border: 0; padding: 0; }
-.view-bar .vb-icon .ic { width: 16px; height: 16px; }
+.view-bar .vb-icon .ic { width: 16px; height: 16px; color: inherit; } /* the button's state colours the icon (not the bar's blue) */
 .view-bar button.vb-icon { cursor: pointer; }
 .view-bar button.vb-icon:hover { background: var(--panel-2); color: var(--text); }
 .view-bar .mix-save.idle { color: #565c64; }
 .view-bar .mix-save.saved { color: var(--ok); }
-.view-bar .mix-save.unsaved { color: var(--bad, #e5534b); }
+.view-bar .mix-save.dirty { color: #e5534b; }
+.view-bar .mix-save.dirty:hover { color: #f26a62; }
+.view-bar .mix-save.error { color: var(--bad, #e5534b); }
+.view-bar button.vb-icon:disabled { cursor: default; opacity: .55; }
+.view-bar .mix-save:disabled { opacity: 1; }
 .view-bar .mix-save.saving { color: #f0524a; animation: saveFlicker .35s steps(2, jump-none) infinite; }
 @keyframes saveFlicker { 0% { opacity: 1; } 100% { opacity: .25; } }
 
@@ -559,8 +572,6 @@ dialog h3 { margin: 0 0 12px; }
 .snap i { position: absolute; right: 1px; bottom: 0; font-style: normal; font-size: 8px; font-weight: 700; }
 .snap.filled { color: var(--warn); opacity: 1; }
 .snap.current { color: #ffd166; filter: drop-shadow(0 0 4px rgba(255, 200, 80, .8)); }
-.snap.start { opacity: .8; }
-.snap.start.current { color: var(--accent); filter: drop-shadow(0 0 4px rgba(80, 160, 255, .8)); }
 
 /* sort menu in the song list */
 .sort-wrap { position: relative; flex: none; }
@@ -592,3 +603,111 @@ dialog h3 { margin: 0 0 12px; }
 .trim-bar #trimCancel { margin-left: auto; }
 .track-map.trimming { border-color: color-mix(in srgb, #e5534b 55%, var(--line)); }
 .track-map.on-handle { cursor: ew-resize; }
+
+/* FX 1 plugins: the button on the card and the floating plugin window */
+.fx-plug .btn.small { justify-self: start; margin-left: 0; }
+.fx-plug[hidden], .fx-tempo[hidden] { display: none; }
+.plug-win { position: fixed; z-index: 60; width: min(480px, calc(100vw - 16px)); background: var(--panel); border: 1px solid color-mix(in srgb, var(--knob-fx) 55%, var(--line)); border-radius: 10px; box-shadow: 0 18px 50px rgba(0, 0, 0, .55); color: var(--text); }
+.plug-win[hidden] { display: none; }
+.pw-bar { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--line); cursor: move; user-select: none; touch-action: none; background: color-mix(in srgb, var(--knob-fx) 10%, var(--panel)); border-radius: 10px 10px 0 0; }
+.pw-mid { flex: 1; position: relative; display: flex; justify-content: center; min-width: 0; white-space: nowrap; }
+.pw-pick { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 8px 4px 10px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text); cursor: pointer; }
+.pw-pick:hover, .pw-pick[aria-expanded="true"] { border-color: color-mix(in srgb, var(--knob-fx) 40%, var(--line)); background: color-mix(in srgb, var(--knob-fx) 8%, var(--panel-2)); }
+.pw-pick b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; }
+.pw-pick svg { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
+.pw-pick[aria-expanded="true"] svg { transform: rotate(180deg); }
+.pw-list { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 2; width: 250px; max-height: 330px; overflow-y: auto; padding: 6px; cursor: default;
+  background: var(--panel); border: 1px solid color-mix(in srgb, var(--knob-fx) 35%, var(--line)); border-radius: 10px; box-shadow: 0 14px 40px rgba(0, 0, 0, .55); outline: none; }
+.pw-list[hidden] { display: none; }
+.pl-group { padding: 8px 10px 4px; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+.pl-group:first-child { padding-top: 4px; }
+.pl-item { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+.pl-item small { font-size: 10px; color: var(--muted); }
+.pl-item.hi { background: color-mix(in srgb, var(--knob-fx) 14%, var(--panel-2)); }
+.pl-item.on { color: color-mix(in srgb, var(--knob-fx) 80%, white); }
+.pl-item.on span::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 8px 1px -2px; border-radius: 50%; background: var(--knob-fx); }
+.pw-nav { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); cursor: pointer; }
+.pw-nav svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pw-nav:hover { color: var(--text); border-color: color-mix(in srgb, var(--knob-fx) 45%, var(--line)); }
+.pw-bar .btn.small { margin-left: 0; }
+.pw-close { background: none; border: 0; color: var(--muted); font-size: 20px; line-height: 1; width: 28px; height: 28px; border-radius: 6px; cursor: pointer; }
+.pw-close:hover { background: var(--panel-2); color: var(--text); }
+.pw-knobs { display: grid; grid-template-columns: repeat(4, 100px); grid-template-rows: repeat(2, 104px); align-content: start; justify-content: center; gap: 14px 14px; padding: 18px 18px 14px; height: 254px; box-sizing: border-box; }
+.pk-cell { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.pk-head { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text); white-space: nowrap; }
+.pk { width: 58px; height: 58px; cursor: ns-resize; touch-action: none; border-radius: 50%; outline: none; }
+.pk svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.pk-track, .pk-arc { fill: none; stroke-width: 3.5; stroke-linecap: round; }
+.pk-track { stroke: color-mix(in srgb, var(--knob-fx) 14%, var(--panel-2)); }
+.pk-arc { stroke: color-mix(in srgb, var(--knob-fx) 80%, white); }
+.pk-face { fill: color-mix(in srgb, var(--knob-fx) 7%, var(--panel-2)); stroke: color-mix(in srgb, var(--knob-fx) 20%, var(--line)); stroke-width: 1; }
+.pk-ptr { stroke: color-mix(in srgb, var(--knob-fx) 70%, white); stroke-width: 2.5; stroke-linecap: round; }
+/* levels and mix (Dry/Wet, Input, Output, Level…): an off-white, so the plugin's own controls stand out */
+.pk.util { --util: color-mix(in srgb, var(--text) 72%, var(--panel)); }
+.pk.util .pk-arc, .pk.util .pk-ptr { stroke: var(--util); }
+.pk.util .pk-track { stroke: color-mix(in srgb, var(--text) 10%, var(--panel-2)); }
+.pk.util .pk-face { fill: color-mix(in srgb, var(--text) 5%, var(--panel-2)); stroke: color-mix(in srgb, var(--text) 16%, var(--line)); }
+.pk:hover .pk-face { fill: color-mix(in srgb, var(--knob-fx) 13%, var(--panel-2)); }
+.pk:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.pk-value { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pk.changed + .pk-value { color: var(--text); }
+.pw-about { border-top: 1px solid var(--line); margin: 0 16px; padding: 10px 0; font-size: 10px; }
+.pw-desc { margin: 0; line-height: 1.45; color: var(--muted); height: calc(4 * 1.45em); overflow-y: auto; }
+.pw-foot { padding: 7px 16px 10px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pw-foot a { color: var(--muted); }
+/* a more technical, monospaced face for everything in the plugin window */
+.plug-win, .plug-win .btn, .plug-win b { font-family: "JetBrains Mono", "IBM Plex Mono", "Fira Code", "SF Mono", ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+.plug-win .pk-head, .plug-win .pk-value { letter-spacing: -.2px; }
+
+/* the mastering stack: over the console, a row of cards (one per slot), folded ones as narrow vertical strips */
+.desk-console { position: relative; }
+.mst-head { display: flex; align-items: center; justify-content: space-between; }
+.mst-open { display: inline-grid; place-items: center; width: 24px; height: 24px; margin: -4px -4px -4px 0; padding: 0; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.mst-open svg { width: 15px; height: 15px; }
+.mst-open:hover { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.mst-open.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel-2)); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.mst-stack { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; background: var(--bg, #15171a); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: 10px; overflow: hidden; }
+.mst-stack[hidden] { display: none; }
+.ms-bar { display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 7%, var(--panel)); font-size: 12px; }
+.ms-bar b { color: var(--accent); letter-spacing: 1px; font-size: 12px; }
+.ms-preset { color: var(--text); font-weight: 600; }
+.ms-flow { flex: 1; color: var(--muted); font-size: 11px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ms-bar .btn.small { margin-left: 0; }
+.ms-cards { flex: 1; display: flex; gap: 8px; padding: 10px; min-height: 0; overflow-x: auto; }
+.ms-card { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-height: 0; }
+.ms-card.on { border-color: color-mix(in srgb, var(--knob-fx) 35%, var(--line)); }
+.ms-card.fold { flex: none; width: 44px; position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; padding-top: 12px; }
+.ms-card.fold:hover, .ms-card.fold:focus-visible { background: color-mix(in srgb, var(--knob-fx) 7%, var(--panel)); outline: none; }
+.ms-led { width: 7px; height: 7px; border-radius: 50%; background: var(--line); flex: none; }
+.ms-card.on .ms-led { background: var(--knob-fx); box-shadow: 0 0 6px color-mix(in srgb, var(--knob-fx) 70%, transparent); }
+.ms-vert { writing-mode: vertical-rl; transform: rotate(180deg); margin-top: 12px; font-size: 11px; color: var(--muted); white-space: nowrap; letter-spacing: .3px; font-family: "JetBrains Mono", "IBM Plex Mono", "Fira Code", "SF Mono", ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+.ms-vert b { color: var(--text); letter-spacing: 1px; font-family: inherit; }
+.ms-card.open { flex: 1 1 0; min-width: 250px; max-width: 520px; display: flex; flex-direction: column; padding: 10px 12px; font-family: "JetBrains Mono", "IBM Plex Mono", "Fira Code", "SF Mono", ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+.ms-head { display: flex; align-items: center; gap: 8px; }
+.ms-head b { flex: 1; font-size: 12px; letter-spacing: 1px; color: color-mix(in srgb, var(--knob-fx) 80%, white); }
+.ms-power { font: inherit; font-size: 10px; letter-spacing: 1px; padding: 3px 8px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); cursor: pointer; }
+.ms-power.on { color: #1b1206; background: var(--knob-fx); border-color: var(--knob-fx); }
+.ms-fold { width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); cursor: pointer; font: inherit; }
+.ms-mods { display: flex; gap: 4px; margin: 10px 0 4px; flex-wrap: wrap; }
+.ms-mod { font: inherit; font-size: 11px; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); cursor: pointer; }
+.ms-mod:hover { color: var(--text); }
+.ms-mod.sel { color: var(--text); border-color: color-mix(in srgb, var(--knob-fx) 55%, var(--line)); background: color-mix(in srgb, var(--knob-fx) 12%, var(--panel-2)); }
+.ms-card:not(.on) .ms-knobs { opacity: .35; filter: saturate(.4); }
+.ms-card:not(.on) .ms-knobs .pk { cursor: default; }
+.ms-mod:disabled { cursor: default; opacity: .45; }
+.ms-mod:disabled:hover { color: var(--muted); }
+.ms-knobs { display: grid; grid-template-columns: repeat(auto-fill, 96px); justify-content: center; gap: 12px 8px; padding: 12px 0; align-content: start; }
+.ms-none { color: var(--muted); font-size: 11px; margin: 18px 0; text-align: center; grid-column: 1 / -1; }
+.ms-desc { margin: auto 0 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: 10px; line-height: 1.45; color: var(--muted); }
+/* inside the mastering stack everything takes the MASTERING blue instead of the FX orange */
+.mst-stack { --knob-fx: var(--accent); }
+.ms-power.on { color: #fff; }
+
+/* Tooltips: a raised card with a green edge (same family as the xd500 app's, which has an amber one). */
+.tip { position: fixed; left: 0; top: 0; z-index: 1100; pointer-events: none; max-width: 272px; box-sizing: border-box;
+  background: #2b3036; color: var(--text); border: 1px solid var(--line); border-left: 3px solid var(--ok); border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .5); padding: 7px 12px; font: 500 12px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  letter-spacing: normal; text-transform: none; text-align: left; white-space: nowrap;
+  opacity: 0; transform: translateY(-4px); transition: opacity .12s, transform .12s; }
+.tip.wide { white-space: normal; width: 272px; }
+.tip.show { opacity: 1; transform: none; }

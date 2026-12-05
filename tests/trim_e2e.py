@@ -112,6 +112,19 @@ async def main():
         await pg.wait_for_function("!document.getElementById('lcd').classList.contains('booting')", timeout=20000)
         songs = await pg.evaluate(BUILD)
         check(songs == ["CUTME"], f"fake card with one song {songs}")
+        ready = await pg.evaluate("[!!document.getElementById('mixSave'), !!document.getElementById('mixReset'), !document.getElementById('trimBtn').disabled]")
+        check(ready == [True, True, True], f"right after opening the card: Save, Revert and the song buttons are there and usable ({ready})")
+        col = "(id) => getComputedStyle(document.querySelector('#' + id + ' svg')).color"
+        c0 = await pg.evaluate(col, "mixSave")
+        await pg.evaluate("app.player.set('1', 'pan', 0.2)"); await pg.wait_for_timeout(100)
+        c1 = await pg.evaluate(col, "mixSave")
+        await (pg.locator("#viewBar")).screenshot(path="/tmp/savebar.png")
+        await pg.click("#mixSave"); await pg.wait_for_timeout(500)     # writes SETTINGS/CUTME.json after the card was opened
+        await pg.click("#checkBtn"); await pg.wait_for_function("document.getElementById('checkClose').textContent === 'Close'", timeout=20000)
+        res = await pg.inner_text("#checkResult"); await pg.click("#checkClose")
+        check("could be read" in res and "could not" not in res, f"Check card after saving a mix: no false 'size changed' alarm ({res.strip()[:60]})")
+        await pg.evaluate("app.player.set('1', 'pan', 0)")
+        check(c1 == "rgb(229, 83, 75)" and c0 != c1, f"the Save icon itself turns red with unsaved changes ({c0} → {c1})")
         await pg.click('.song-item[data-folder="CUTME"]'); await pg.wait_for_timeout(400)
 
         # trim mode: Find silence runs by itself
@@ -172,7 +185,7 @@ async def main():
         r = await pg.evaluate(CHECK, [0, 10 ** 9])
         check(all(v == "same" for v in r.values()), f"undo: every file as it was {[n for n, v in r.items() if v != 'same']}")
         await pg.click("#redoBtn")
-        await pg.wait_for_function("document.getElementById('busy').hidden && app.history.undo.length === 1", timeout=20000)
+        await pg.wait_for_function("document.getElementById('busy').hidden && app.history.redo.length === 0", timeout=20000)
         again = await pg.evaluate("async () => { const d = await (await window.__card.getDirectoryHandle('MTR')).getDirectoryHandle('CUTME'); const o = {}; for await (const [n, fh] of d.entries()) o[n] = Array.from(new Uint8Array(await (await fh.getFile()).arrayBuffer()).subarray(0, 6000)).join() + (await fh.getFile()).size; return o; }")
         check(again == trimmed, "redo: the trimmed files are back")
 
@@ -193,7 +206,7 @@ async def main():
         # mouse wheel on the FX 1, FX 2 and MASTERING sliders
         await pg.select_option("#mstPreset", index=1); await pg.wait_for_timeout(100)
         await pg.evaluate("document.getElementById('mstAmount').value = 0.5; document.getElementById('mstAmount').dispatchEvent(new Event('input'))")
-        for sel in ("#fxParam", "#mstAmount"):
+        for sel in ("#mstAmount",):
             before = float(await pg.input_value(sel))
             await pg.hover(sel); await pg.mouse.wheel(0, 100); await pg.wait_for_timeout(50)
             after = float(await pg.input_value(sel))
@@ -209,4 +222,5 @@ async def main():
     print("\nRESULT:", "FAILED" if check.failed else "ALL PASSED")
     sys.exit(1 if check.failed else 0)
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

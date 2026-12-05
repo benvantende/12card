@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- 12card's logomark: three faders, as in the app icon -->
+  <rect width="64" height="64" rx="14" fill="#3a3f46"/>
+  <g stroke="#101214" stroke-width="4" stroke-linecap="round"><line x1="19" y1="13" x2="19" y2="51"/><line x1="32" y1="13" x2="32" y2="51"/><line x1="45" y1="13" x2="45" y2="51"/></g>
+  <rect x="11.5" y="27" width="15" height="7" rx="1.6" fill="#d9dcdf"/>
+  <rect x="24.5" y="36" width="15" height="7" rx="1.6" fill="#d9dcdf"/>
+  <rect x="37.5" y="18" width="15" height="7" rx="1.6" fill="#e0533a"/>
+</svg>

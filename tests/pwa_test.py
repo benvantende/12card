@@ -18,7 +18,7 @@ def main_sync():
     sw = open(os.path.join(APP, "sw.js")).read()
     html = open(os.path.join(APP, "index.html")).read()
     swv = re.search(r"const VERSION = '([^']+)'", sw).group(1)
-    htmlv = set(re.findall(r"\?v=([0-9.\-]+)", html))
+    htmlv = set(re.findall(r"\?v=([0-9A-Za-z.\-]+)", html))
     check(htmlv == {swv}, f"sw.js VERSION {swv} matches index.html ?v= {sorted(htmlv)}")
     assets = re.findall(r"'\./([^'?]*)", sw)
     missing = [a for a in assets if a and not os.path.exists(os.path.join(APP, a))]
@@ -58,7 +58,7 @@ def main_sync():
             await ctx.set_offline(True)
             await pg.reload()
             ok = await pg.evaluate("!!(window.Model12 && window.Player && window.FX && window.CardIO && window.icon)")
-            ver = await pg.inner_text(".version")
+            ver = await pg.inner_text(".version") + " " + (await pg.get_attribute(".version", "title") or "")  # the build is in the tooltip
             check(ok and swv in ver, f"starts offline with all scripts ({ver})")
             await ctx.set_offline(False)
 
@@ -74,7 +74,8 @@ def main_sync():
             async with pg.expect_navigation():
                 await pg.click("#updateBtn")
             await pg.wait_for_load_state()
-            check(newv in await pg.inner_text(".version"), f"after Update now: {await pg.inner_text('.version')}")
+            now = await pg.inner_text(".version") + " " + (await pg.get_attribute(".version", "title") or "")
+            check(newv in now, f"after Update now: {now}")
             keys = await pg.evaluate("caches.keys()")
             check(keys == ["tmm-" + newv], f"old cache removed: {keys}")
             check(not errs, f"no page errors {errs}")

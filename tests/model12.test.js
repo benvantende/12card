@@ -1,4 +1,4 @@
-// Run: node tests/model12.test.js <path-to-card-copy>
+// Run: node tests/model12.test.js <path-to-card-copy>   (e.g. "../div/SD CARD 03")
 // Checks the parser against a real card copy on disk.
 const fs = require('fs');
 const path = require('path');
@@ -51,7 +51,8 @@ assert.strictEqual(M.findCardRoot(['MTR/TV/song.sys']), '');
 
 (async () => {
   // tascam_m.sys current-song rewrite, checked against the unit's own write (WANDERING -> TV)
-  const base = '/mnt/user-data/uploads/TASCAM-MODEL-MANAGER/';
+  // card copies from before and after the unit loaded another song; kept in div/ next to the app (optional)
+  const base = path.join(__dirname, '..', '..', 'div') + path.sep;
   if (fs.existsSync(base + 'SD CARD 01/tascam_m.sys') && fs.existsSync(base + 'SD CARD 02/tascam_m.sys')) {
     const before = fs.readFileSync(base + 'SD CARD 01/tascam_m.sys');
     const unit = fs.readFileSync(base + 'SD CARD 02/tascam_m.sys');

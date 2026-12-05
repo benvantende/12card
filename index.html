@@ -13,12 +13,12 @@
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <link rel="stylesheet" href="style.css?v=1.0.1">
+  <link rel="stylesheet" href="style.css?v=1.1.0">
 </head>
 <body>
   <header class="topbar">
-    <h1>12card</h1>
-    <span class="version" title="App version">v1.0.1</span>
+    <h1 class="brand"><img class="logomark" src="icons/logomark.svg" alt="" width="26" height="26"><span class="logo"><b>12</b>card</span><span class="tagline">TASCAM Model 12 SD Card Manager</span></h1>
+    <span class="version" title="App version">v1.1.0</span>
     <span id="modeBadge" class="readonly-badge">Read-only</span>
     <div class="spacer"></div>
     <button id="installBtn" class="btn" hidden title="Install as an app on this computer" data-icon="download">Install app</button>
@@ -84,6 +84,15 @@
       </div>
       <div class="desk-console">
         <div id="mixer" class="mixer"></div>
+        <section id="mstStack" class="mst-stack" aria-label="Mastering stack" hidden>
+          <div class="ms-bar">
+            <b>MASTERING</b><span id="msPreset" class="ms-preset"></span>
+            <span class="ms-flow">Tone → Space → Glue → Colour → Width → Limit</span>
+            <button type="button" id="msRevert" class="btn small" title="Back to the preset as it comes">Revert to preset</button>
+            <button type="button" id="msClose" class="pw-close" aria-label="Close the mastering stack" title="Close (Esc)">×</button>
+          </div>
+          <div id="msCards" class="ms-cards"></div>
+        </section>
       <div id="welcome" class="welcome">
         <h2>Open your Model 12 SD card</h2>
         <p>Put the card in your computer, click <b>Open SD card…</b> and pick the card (usually named <code>TASCAM_M</code>) or a copy of it.</p>
@@ -137,6 +146,10 @@
           <input id="fxTempo" type="number" min="30" max="300" step="1" value="120" data-fxkey="tempo"> <span>BPM</span>
           <button id="fxTempoReset" class="link-btn" data-fxkey="song" title="Use the song's tempo from the card">song</button>
         </div>
+        <div id="fxPlugRow" class="fx-row fx-plug" hidden>
+          <span>PLUGIN</span>
+          <button type="button" id="fxPlugOpen" class="btn small" title="All of the plugin's controls in a window">Open plugin window…</button>
+        </div>
         <div id="fxHint" class="fx-hint"></div>
       </div>
       <div id="fx2Panel" class="fx-pane fx2-panel" data-fx="1" role="tabpanel">
@@ -158,7 +171,7 @@
       </div>
       </div>
       <div id="masterPanel" class="fx-panel master-panel">
-        <div class="fx-head">MASTERING</div>
+        <div class="fx-head mst-head">MASTERING <button type="button" id="mstOpen" class="mst-open" aria-label="Mastering stack" title="Mastering stack: every slot, module and knob (M)" data-icon="layers"></button></div>
         <div class="fx-row">
           <label for="mstPreset">PRESET</label>
           <select id="mstPreset"></select>
@@ -255,6 +268,22 @@
     </form>
   </dialog>
 
+  <div id="plugWin" class="plug-win" role="dialog" aria-labelledby="pwTitle" hidden>
+    <div class="pw-bar" title="Drag to move">
+      <button type="button" id="pwPrev" class="pw-nav" aria-label="Previous plugin" title="Previous plugin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+      <div class="pw-mid">
+        <button type="button" id="pwPick" class="pw-pick" aria-haspopup="listbox" aria-expanded="false" title="Choose a plugin"><b id="pwTitle"></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div id="pwList" class="pw-list" role="listbox" aria-label="Plugins" tabindex="-1" hidden></div>
+      </div>
+      <button type="button" id="pwNext" class="pw-nav" aria-label="Next plugin" title="Next plugin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+      <button type="button" id="pwReset" class="btn small" title="All controls back to the plugin's defaults">Reset</button>
+      <button type="button" id="pwClose" class="pw-close" aria-label="Close the plugin window" title="Close (Esc)">×</button>
+    </div>
+    <div id="pwKnobs" class="pw-knobs"></div>
+    <div class="pw-about"><p id="pwDesc" class="pw-desc"></p></div>
+    <div class="pw-foot"><span id="pwBy"></span> · <a id="pwSource" target="_blank" rel="noopener">source</a></div>
+  </div>
+
   <dialog id="trimDlg">
     <form id="trimForm" method="dialog">
       <h3>Trim song</h3>
@@ -323,7 +352,7 @@
           <small id="expCoverNone">The faders show the song's own levels (tracks 1–6, 7–10, main mix). Put a <code>cover.jpg</code> in the root of the card to use your own picture instead.</small>
           </div>
         </div>
-        <label class="em-save"><input type="checkbox" id="expMetaSave" checked> Also save this as the song's info (metadata.txt)</label>
+        <label class="em-save"><input type="checkbox" id="expMetaSave" checked> Also save this as the song's info (SETTINGS folder on the card)</label>
       </fieldset>
       <div class="dlg-buttons">
         <button type="button" id="expCancel" class="btn">Cancel</button>
@@ -371,19 +400,40 @@
     <div id="busyStuck" class="busy-stuck" hidden>Nothing has happened for a while. Is the card still connected?<br>Check it (and that it's mounted), then reload 12card. Every change is checked, so the card isn't left half-done.<button type="button" id="busyReload" class="btn">Reload 12card</button></div></div></div>
 
   <!-- configuration (plain JSON inside): card format and console setup -->
-  <script src="config/card-model12.js?v=1.0.1"></script>
-  <script src="config/mixer.js?v=1.0.1"></script>
-  <script src="config/mastering.js?v=1.0.1"></script>
-  <script src="icons.js?v=1.0.1"></script>
-  <script src="model12.js?v=1.0.1"></script>
-  <script src="loudness.js?v=1.0.1"></script>
-  <script src="fx.js?v=1.0.1"></script>
-  <script src="master.js?v=1.0.1"></script>
-  <script src="player.js?v=1.0.1"></script>
-  <script src="cardio.js?v=1.0.1"></script>
-  <script src="trackmap.js?v=1.0.1"></script>
-  <script src="cover.js?v=1.0.1"></script>
-  <script src="flac.js?v=1.0.1"></script>
-  <script src="app.js?v=1.0.1"></script>
+  <script src="config/card-model12.js?v=1.1.0"></script>
+  <script src="config/mixer.js?v=1.1.0"></script>
+  <script src="config/mastering.js?v=1.1.0"></script>
+  <script src="icons.js?v=1.1.0"></script>
+  <script src="model12.js?v=1.1.0"></script>
+  <script src="loudness.js?v=1.1.0"></script>
+  <script src="plugins/galactic.js?v=1.1.0"></script>
+  <script src="plugins/chamber2.js?v=1.1.0"></script>
+  <script src="plugins/tapedelay2.js?v=1.1.0"></script>
+  <script src="plugins/pressure5.js?v=1.1.0"></script>
+  <script src="plugins/totape6.js?v=1.1.0"></script>
+  <script src="plugins/kbverb.js?v=1.1.0"></script>
+  <script src="plugins/stonephaser.js?v=1.1.0"></script>
+  <script src="plugins/smoothdelay.js?v=1.1.0"></script>
+  <script src="plugins/greyhole.js?v=1.1.0"></script>
+  <script src="plugins/temper.js?v=1.1.0"></script>
+  <script src="plugins/thruzeroflanger.js?v=1.1.0"></script>
+  <script src="plugins/stereofreqshifter.js?v=1.1.0"></script>
+  <script src="plugins/baxandall2.js?v=1.1.0"></script>
+  <script src="plugins/air3.js?v=1.1.0"></script>
+  <script src="plugins/weight.js?v=1.1.0"></script>
+  <script src="plugins/buttercomp2.js?v=1.1.0"></script>
+  <script src="plugins/console7buss.js?v=1.1.0"></script>
+  <script src="plugins/wider.js?v=1.1.0"></script>
+  <script src="plugins/adclip8.js?v=1.1.0"></script>
+  <script src="plugins/cliponly2.js?v=1.1.0"></script>
+  <script src="plug.js?v=1.1.0"></script>
+  <script src="fx.js?v=1.1.0"></script>
+  <script src="master.js?v=1.1.0"></script>
+  <script src="player.js?v=1.1.0"></script>
+  <script src="cardio.js?v=1.1.0"></script>
+  <script src="trackmap.js?v=1.1.0"></script>
+  <script src="cover.js?v=1.1.0"></script>
+  <script src="flac.js?v=1.1.0"></script>
+  <script src="app.js?v=1.1.0"></script>
 </body>
 </html>

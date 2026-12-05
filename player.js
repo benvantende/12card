@@ -39,6 +39,32 @@
   };
   const midFreq = (v) => 100 * Math.pow(80, v); // 100 Hz … 8 kHz
 
+  // ---------- the mastering stack: slots from config/mastering.js, each { module, on, values } ----------
+  /** All slots, from a preset (or a saved stack); slots it doesn't use are off, with their first module. */
+  function stackFrom(preset, saved) {
+    const src = saved || (preset && preset.stack) || {}, st = {};
+    for (const sl of CFG.mastering.slots) {
+      const p = src[sl.id];
+      st[sl.id] = p && sl.modules.includes(p.module)
+        ? { module: p.module, on: saved ? p.on !== false : true, values: Object.assign({}, p.values) }
+        : { module: sl.modules[0], on: false, values: {} };
+    }
+    return st;
+  }
+  /** What a slot's module runs with: the plugin's defaults, the slot's own defaults, then the saved values. */
+  function slotValues(sl, st) {
+    return Object.assign(root.Plug.defaults(st.module), ((sl.defaults || {})[st.module]) || {}, st.values);
+  }
+  /** A stack as saved: only slots that are on, with their full values (stable for comparing). */
+  function stackNorm(stack) {
+    const o = {};
+    for (const sl of CFG.mastering.slots) {
+      const st = stack[sl.id];
+      if (st && st.on && root.Plug.get(st.module)) { const v = slotValues(sl, st); o[sl.id] = { module: st.module, values: Object.fromEntries(Object.keys(v).sort().map((k) => [k, Math.round(v[k] * 1e4) / 1e4])) }; }
+    }
+    return o;
+  }
+
   class Player {
     constructor() {
       this.ctx = null;
@@ -52,7 +78,7 @@
       this.master = { fader: MAIN_DEFAULT };
       // the effect: type, its one parameter (0…1), FX return fader, mute, tempo (from the song unless changed)
       this.fxs = [fxDefaults(0), fxDefaults(1)]; // FX 1 and FX 2: type, its one parameter, return fader, mute, tempo
-      this.mastering = { preset: null, amount: 1, loudness: null }; // preset id from config/mastering.js; loudness: LUFS for downloads
+      this.mastering = { preset: null, amount: 1, loudness: null, stack: stackFrom(null) }; // preset id from config/mastering.js; loudness: LUFS for downloads
       this.playing = false;
       this.offsetSec = 0;        // position when playback started/paused
       this.t0 = 0;               // ctx time that corresponds to offsetSec
@@ -90,7 +116,7 @@
       g.master = ctx.createGain();
       // main fader → mastering → out (the meters and the clip warning read after the mastering)
       g.mastering = new root.Master.Mastering(ctx);
-      g.mastering.set(this._masterPreset(), this.mastering.amount, true);
+      g.mastering.set(this._masterStack(), this.mastering.amount, true);
       g.master.connect(g.mastering.input);
       g.mastering.output.connect(destination);
       if (meters) {
@@ -173,17 +199,45 @@
       return this.mastering.preset ? (CFG.mastering.presets.find((x) => x.id === this.mastering.preset) || null) : null;
     }
 
-    /** Mastering on the main output: key 'preset' (id or null), 'amount' (0…1) or 'loudness' (LUFS or null, downloads only). */
+    /** The slots that are on, in order, with their full values (plugin defaults ← slot defaults ← saved). */
+    _masterStack() {
+      return CFG.mastering.slots.map((sl) => ({ sl, st: this.mastering.stack[sl.id] }))
+        .filter(({ st }) => st && st.on && root.Plug.get(st.module))
+        .map(({ sl, st }) => ({ slot: sl.id, module: st.module, values: slotValues(sl, st) }));
+    }
+
+    /** Mastering on the main output: key 'preset' (id or null: loads its stack), 'amount' (0…1) or 'loudness' (LUFS or null, downloads only). */
     setMastering(key, value) {
       this.mastering[key] = value;
-      if (this.nodes) this.nodes.mastering.set(this._masterPreset(), this.mastering.amount);
+      if (key === 'preset') this.mastering.stack = stackFrom(this._masterPreset());
+      this._applyMastering();
     }
+
+    /** One slot of the mastering stack: { module } (back to that module's defaults), { on }, or { values } (merged). */
+    setMasterSlot(id, patch) {
+      const st = this.mastering.stack[id];
+      if (patch.module && patch.module !== st.module) { st.module = patch.module; st.values = {}; st.on = true; }
+      if (typeof patch.on === 'boolean') st.on = patch.on;
+      if (patch.values) st.values = Object.assign({}, st.values, patch.values);
+      this._applyMastering();
+    }
+
+    /** Has the stack been changed from its preset? */
+    masteringEdited() {
+      return JSON.stringify(stackNorm(this.mastering.stack)) !== JSON.stringify(stackNorm(stackFrom(this._masterPreset())));
+    }
+
+    _applyMastering() { if (this.nodes) this.nodes.mastering.set(this._masterStack(), this.mastering.amount); }
 
     /** Change a setting of FX 1 (n = 0) or FX 2 (n = 1). */
     setFx(key, value, n = 0) {
       const f = this.fxs[n];
       f[key] = value;
-      if (key === 'type') f.param = root.FX.paramInfo(value, f.tempo).def;
+      if (key === 'type') { f.param = root.FX.paramInfo(value, f.tempo).def; delete f.plug; }
+      if (key === 'plug') { // all of a plugin's values at once (from its window); the main one is also the card's slider
+        const t = root.FX.byId(f.type), p = t.plug && root.Plug.get(t.plug);
+        if (p) f.param = value[p.params[p.main || 0].name];
+      }
       if (key === 'tempo') f.tempoFromSong = false;
       if (this.fxe) this.fxe[n].apply(f);
     }
@@ -213,12 +267,13 @@
       }
       const [fx, fx2] = this.fxs.map((f) => {
         const o = { type: f.type, param: f.param, ret: f.ret, mute: f.mute };
+        if (f.plug) o.plug = Object.assign({}, f.plug);
         if (!f.tempoFromSong) o.tempo = f.tempo;
         return o;
       });
       const out = { v: 1, strips, master: this.master.fader, fx, fx2 };
       const m = this.mastering;
-      if (m.preset || m.loudness != null) out.mastering = { preset: m.preset, amount: m.amount, loudness: m.loudness };
+      if (m.preset || m.loudness != null || this._masterStack().length) out.mastering = { preset: m.preset, amount: m.amount, loudness: m.loudness, stack: stackNorm(m.stack) };
       return out;
     }
 
@@ -231,14 +286,20 @@
       const songTempo = this.songTempo(this.song);
       this.fxs = ['fx', 'fx2'].map((key, n) => {
         const saved = (mix && mix[key]) || {};
-        const f = Object.assign(fxDefaults(n, songTempo), saved, { tempo: saved.tempo || songTempo || 120, tempoFromSong: !saved.tempo });
-        if (!saved.type || saved.param === undefined) f.param = root.FX.paramInfo(f.type, f.tempo).def;
+        // FX 1 holds a plugin and FX 2 a Model 12 type: a saved mix from before (or for the other one) starts from the default
+        const fits = saved.type && !!root.FX.byId(saved.type).plug === (n === 0) && root.FX.byId(saved.type).id === saved.type;
+        const f = Object.assign(fxDefaults(n, songTempo), fits ? saved : { ret: saved.ret, mute: saved.mute }, { tempo: saved.tempo || songTempo || 120, tempoFromSong: !saved.tempo });
+        if (f.ret === undefined) f.ret = fxDefaults(n, songTempo).ret;
+        if (f.mute === undefined) f.mute = fxDefaults(n, songTempo).mute;
+        if (!fits || saved.param === undefined) f.param = root.FX.paramInfo(f.type, f.tempo).def;
         if (this.fxe) this.fxe[n].apply(f);
         return f;
       });
       const ms = (mix && mix.mastering) || {};
       this.mastering = { preset: ms.preset || null, amount: typeof ms.amount === 'number' ? ms.amount : 1, loudness: typeof ms.loudness === 'number' ? ms.loudness : null };
-      if (this.nodes) this.nodes.mastering.set(this._masterPreset(), this.mastering.amount);
+      // a saved stack, or (mixes from before the stack) the preset's own
+      this.mastering.stack = ms.stack ? stackFrom(null, ms.stack) : stackFrom(this._masterPreset());
+      this._applyMastering();
       this._applyAll();
     }
 
@@ -252,14 +313,14 @@
       if (!this.song || !this.totalFrames) throw new Error('No song loaded.');
       const sr = this.sampleRate, PRE = Math.round(0.25 * sr);
       const ringing = this.fxs.some((f, n) => !f.mute && f.ret > 0 && STRIPS.some((s) => this._audible(s.id) && this.settings[s.id][SEND_KEYS[n]] > 0));
-      const roomy = (this._masterPreset() || { chain: [] }).chain.some((b) => b.block === 'room');
+      const roomy = this._masterStack().some((s) => s.slot === 'space');
       const tail = ringing ? Math.round(6 * sr) : roomy ? Math.round(3 * sr) : Math.round(0.1 * sr);
       const length = PRE + this.totalFrames + tail;
       const ctx = new OfflineAudioContext(2, length, sr);
       const { nodes, fxe } = this._graphOn(ctx, ctx.destination, false);
       this._applyAll(nodes, ctx);
       fxe.forEach((e, n) => e.apply(this.fxs[n]));
-      // feed every heard track as one buffer
+      await Promise.all(fxe.map((e) => e.ready()).concat(nodes.mastering.ready())); // plugins load asynchronously
       let n = 0;
       const used = STRIPS.filter((s) => this._audible(s.id)).flatMap((s) => s.tracks).filter((i) => this.tracks[i]);
       for (const i of used) {
@@ -541,6 +602,7 @@
     toggle() { return this.playing ? this.pause() : this.play(); }
   }
 
+  Player.slotValues = slotValues;
   root.Player = Player;
   root.Player.STRIPS = STRIPS;
   root.Player.MAIN_TRACKS = MAIN_TRACKS;

@@ -1,5 +1,5 @@
 /*
- * master.js — mastering on the main output: a chain of building blocks described in config/mastering.js.
+ * master.js — mastering on the main output: a stack of open-source plugins (slots in config/mastering.js).
  *
  *   main fader → Mastering.input → [dry] ──────────────┐
  *                                → [chain → wet] ──────┴→ Mastering.output → speakers / render
@@ -195,6 +195,13 @@
 
   // ---------- the mastering section ----------
 
+  /**
+   * The mastering stack: the slots that are on, in order, each an open-source plugin (plug.js).
+   * set() takes [{ slot, module, values }]. The same modules in the same order only get new values; a
+   * different set of modules builds a new chain, which is switched in once all its plugins have loaded
+   * (so the old chain keeps sounding meanwhile). ready() settles when the chain in place is the latest one.
+   * (The blocks above are the older built-in mastering blocks, kept for reference.)
+   */
   class Mastering {
     constructor(ctx) {
       this.ctx = ctx;
@@ -204,40 +211,44 @@
       this.wet = ctx.createGain();
       this.input.connect(this.dry).connect(this.output);
       this.wet.connect(this.output);
-      this.blocks = [];
-      this.preset = null;
+      this.live = [];      // the plugins wired in now
+      this.cur = [];       // the plugins of the latest set() (the same as live once loaded)
+      this.key = '';
+      this.pending = Promise.resolve();
       this.set(null, 1, true);
     }
 
-    /** Use a preset (an object from config/mastering.js, or null for off) at an amount 0…1. */
-    set(preset, amount = 1, immediate = false) {
-      const id = preset ? preset.id : null;
-      if (id !== (this.preset && this.preset.id)) this._build(preset);
-      this.preset = preset;
-      const a = preset ? Math.max(0, Math.min(1, amount)) : 0;
-      if (immediate) { this.dry.gain.value = 1 - a; this.wet.gain.value = a; return; } // a new graph (or a render) starts exactly here
+    set(stack, amount = 1, immediate = false) {
+      const list = stack || [];
+      const key = list.map((s) => s.slot + ':' + s.module).join('>');
+      if (key !== this.key) this._build(list, key);
+      else list.forEach((s, i) => this.cur[i].setValues(s.values));
+      const a = list.length ? Math.max(0, Math.min(1, amount)) : 0;
+      if (immediate) { this.dry.gain.value = 1 - a; this.wet.gain.value = a; return; }
       const t = this.ctx.currentTime;
       this.dry.gain.setTargetAtTime(1 - a, t, 0.03);
       this.wet.gain.setTargetAtTime(a, t, 0.03);
     }
 
-    _build(preset) {
-      for (const b of this.blocks) { if (b.stop) b.stop(); try { b.output.disconnect(); } catch (e) { /* fine */ } }
-      try { this.input.disconnect(); } catch (e) { /* fine */ }
-      this.input.connect(this.dry);
-      this.blocks = [];
-      if (!preset) return;
-      const unknown = [];
-      for (const step of preset.chain || []) {
-        const make = BLOCKS[step.block];
-        if (!make) { unknown.push(step.block); continue; }
-        this.blocks.push(make(this.ctx, step));
-      }
-      if (unknown.length) console.warn(`Mastering preset "${preset.name}": unknown block(s) ${unknown.join(', ')} skipped`);
-      let at = this.input;
-      for (const b of this.blocks) { at.connect(b.input); at = b.output; }
-      at.connect(this.wet);
+    _build(list, key) {
+      this.key = key;
+      const fx = list.map((s) => { const e = root.Plug.effect(this.ctx, s.module); e.setValues(s.values); return e; });
+      this.cur = fx;
+      const swap = () => {
+        if (this.cur !== fx) { fx.forEach((e) => e.dispose()); return; } // a newer chain came along meanwhile
+        try { this.input.disconnect(); } catch (e) { /* fine */ }
+        this.input.connect(this.dry);
+        this.live.forEach((e) => e.dispose());
+        let at = this.input;
+        for (const e of fx) { at.connect(e.input); at = e.output; }
+        if (fx.length) at.connect(this.wet);
+        this.live = fx;
+      };
+      this.pending = Promise.all(fx.map((e) => e.ready)).then(swap, (err) => { console.error('12card mastering', err); swap(); });
     }
+
+    /** Settles when the latest chain is wired in (an offline render waits for this). */
+    ready() { return this.pending; }
   }
 
   // ---------- rendered audio: look-ahead limiter and loudness normalisation ----------

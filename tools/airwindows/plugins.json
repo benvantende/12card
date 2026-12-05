@@ -1,0 +1,162 @@
+{
+  "Galactic": {
+    "name": "Galactic",
+    "kind": "Reverb",
+    "description": "A huge, shimmering, endless reverb space. Replace sets how much new sound replaces the old (shorter tails when high), Brightness and Detune shape the tail, Bigness the size.",
+    "main": 0,
+    "params": {
+      "Dry/Wet": {
+        "hint": "Keep at 1 on an FX send: the dry signal already goes through the channel."
+      }
+    },
+    "use": [
+      "fx",
+      "master"
+    ]
+  },
+  "Chamber2": {
+    "name": "Chamber2",
+    "kind": "Reverb",
+    "description": "An echo-chamber style reverb, smaller and more natural than Galactic. Delay sets the room size, Regen how long it rings, Thick how dense it gets.",
+    "main": 1,
+    "params": {
+      "Wet": {
+        "def": 1,
+        "hint": "1 on an FX send: the dry signal already goes through the channel."
+      }
+    },
+    "use": [
+      "fx",
+      "master"
+    ]
+  },
+  "TapeDelay2": {
+    "name": "TapeDelay2",
+    "kind": "Delay",
+    "description": "A tape echo. Time sets the delay, Regen the repeats, Freq and Reso filter the repeats (they darken as they fade), Flutter adds tape wobble. Not synced to the song tempo.",
+    "main": 0,
+    "params": {
+      "Time": {
+        "def": 0.5
+      },
+      "Regen": {
+        "def": 0.35
+      },
+      "Dry/Wet": {
+        "hint": "Keep at 1 on an FX send."
+      }
+    }
+  },
+  "Pressure5": {
+    "name": "Pressure5",
+    "kind": "Dynamics",
+    "description": "A compressor, here as parallel compression: the FX send carries the squashed copy, the return fader blends it in. Pressure is the amount, Speed the timing, Mewiness and PawClaw change its character.",
+    "main": 0,
+    "params": {
+      "Pressre": {
+        "show": "Pressure",
+        "def": 0.5
+      },
+      "Mewines": {
+        "show": "Mewiness"
+      },
+      "Dry/Wet": {
+        "hint": "Keep at 1 on an FX send."
+      }
+    },
+    "use": [
+      "fx",
+      "master"
+    ]
+  },
+  "ToTape6": {
+    "name": "ToTape6",
+    "kind": "Tape",
+    "description": "Tape saturation and character, here in parallel: the FX send carries the taped copy, the return fader blends it in. Input drives the tape (dB), Soften smooths the highs, Head B adds the low-end head bump, Flutter the wobble.",
+    "main": 0,
+    "params": {
+      "Head B": {
+        "show": "Head Bump"
+      },
+      "Dry/Wet": {
+        "hint": "Keep at 1 on an FX send."
+      }
+    },
+    "use": [
+      "fx",
+      "master"
+    ]
+  },
+  "Baxandall2": {
+    "name": "Baxandall2",
+    "kind": "Tone",
+    "description": "Classic treble and bass tone controls (a Baxandall EQ): broad, gentle shelves that tilt the whole mix brighter, darker, fuller or leaner.",
+    "main": 0,
+    "use": [
+      "master"
+    ]
+  },
+  "Air3": {
+    "name": "Air3",
+    "kind": "Tone",
+    "description": "Adds or removes 'air': the very top of the spectrum, above where the treble control works. Gnd works on the rest, so you can lift the air without making the mix harsh.",
+    "main": 0,
+    "use": [
+      "master"
+    ]
+  },
+  "Weight": {
+    "name": "Weight",
+    "kind": "Tone",
+    "description": "Adds deep low-end weight at a frequency you choose, tuned so it fills out the bass without making it boomy.",
+    "main": 1,
+    "use": [
+      "master"
+    ]
+  },
+  "ButterComp2": {
+    "name": "ButterComp2",
+    "kind": "Glue",
+    "description": "A smooth, gentle compressor that holds the mix together without pumping. Compress sets how much, Output the level after it.",
+    "main": 0,
+    "use": [
+      "master"
+    ]
+  },
+  "Console7Buss": {
+    "name": "Console7Buss",
+    "kind": "Colour",
+    "description": "The sound of a mixing console's summing buss: a little density and warmth. Master sets the level going in.",
+    "main": 0,
+    "use": [
+      "master"
+    ]
+  },
+  "Wider": {
+    "name": "Wider",
+    "kind": "Width",
+    "description": "Makes the stereo image wider or narrower (below 0.5 towards mono), with the centre kept solid.",
+    "main": 0,
+    "use": [
+      "master"
+    ]
+  },
+  "ADClip8": {
+    "name": "ADClip8",
+    "kind": "Limit",
+    "description": "A clipper that catches the peaks so the mix can be louder without going over. Boost drives into it, Ceiling sets the top, Mode lets you hear what it does.",
+    "main": 0,
+    "use": [
+      "master"
+    ]
+  },
+  "ClipOnly2": {
+    "name": "ClipOnly2",
+    "kind": "Limit",
+    "description": "A safety clipper with no controls: it only acts on what would go over 0 dB, and does that as cleanly as possible.",
+    "main": 0,
+    "use": [
+      "master"
+    ]
+  }
+}

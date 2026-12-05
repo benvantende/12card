@@ -45,11 +45,15 @@
     { id: 'CHORUS_HALL1', name: 'Chorus + Hall 1', kind: 'chorusrev', rev: 'HALL1' },
     { id: 'CHORUS_HALL2', name: 'Chorus + Hall 2', kind: 'chorusrev', rev: 'HALL2' },
   ];
+  // open-source plugins (plugins/*.js, loaded before this file) join the list, for FX 1 only
+  for (const p of Object.values(root.PLUG12 || {})) if (!p.use || p.use.includes('fx')) TYPES.push({ id: 'AW:' + p.id, name: p.name, kind: 'plug', plug: p.id, group: 'Airwindows' });
   const byId = (id) => TYPES.find((t) => t.id === id) || TYPES[0];
+  const plugMain = (t) => { const p = root.Plug.get(t.plug); return p.params[p.main || 0]; };
 
   /** What the single PARAMETER means for a type: label, default (0…1), steps (0 = continuous), and a formatter. */
   function paramInfo(id, tempo) {
     const t = byId(id);
+    if (t.kind === 'plug') { const m = plugMain(t), i = root.Plug.get(t.plug).main || 0; return { label: m.name.toUpperCase(), def: m.def, steps: 0, show: (v) => root.Plug.display(t.plug, i, v) }; }
     if (t.kind === 'rev') return { label: 'DECAY', def: 0.5, steps: 0, show: (v) => decaySeconds(t, v).toFixed(1) + ' s' };
     if (t.kind === 'delay' || t.kind === 'pingpong' || t.kind === 'delayrev') {
       return { label: 'TIME', def: 0.6, steps: NOTES.length - 1, show: (v) => { const n = noteFor(v); return `${n.label} · ${Math.round(1000 * delaySeconds(v, tempo))} ms`; } };
@@ -192,6 +196,7 @@
       case 'flanger': return modulated(ctx, true);
       case 'delayrev': return chain(ctx, delay(ctx, t.feedback, tempoRef), t.rev);
       case 'chorusrev': return chain(ctx, modulated(ctx, false), t.rev);
+      case 'plug': return root.Plug.effect(ctx, t.plug);
     }
     throw new Error('Unknown effect ' + id);
   }
@@ -199,6 +204,12 @@
   /**
    * The FX bus: channel sends → effect (100% wet) → FX return (fader + mute) → destination.
    */
+  /** A plugin's settings: its saved values, with the FX card's slider as its main parameter. */
+  function plugValues(s) {
+    const t = byId(s.type);
+    return Object.assign(root.Plug.defaults(t.plug), s.plug || {}, { [plugMain(t).name]: s.param });
+  }
+
   class Engine {
     constructor(ctx, destination, settings) {
       this.ctx = ctx;
@@ -220,7 +231,9 @@
         this.effect = build(this.ctx, s.type, this.tempoRef);
         this.input.connect(this.effect.input);
         this.effect.output.connect(this.ret);
-        this.effect.setParam(s.param, true);
+        if (this.effect.plug) this.effect.setValues(plugValues(s)); else this.effect.setParam(s.param, true);
+      } else if (this.effect.plug) {
+        if (prev.param !== s.param || prev.plug !== s.plug) this.effect.setValues(plugValues(s));
       } else if (prev.param !== s.param || prev.tempo !== s.tempo) {
         this.effect.setParam(s.param);
       }
@@ -228,7 +241,10 @@
       this.ret.gain.setTargetAtTime(s.ret <= 0 ? 0 : Math.pow(s.ret / 0.75, 2), t, 0.02);
       this.mute.gain.setTargetAtTime(s.mute ? 0 : 1, t, 0.01);
     }
+
+    /** Settles when the effect is ready to sound (plugins load asynchronously). */
+    ready() { return (this.effect && this.effect.ready) || Promise.resolve(); }
   }
 
-  root.FX = { TYPES, NOTES, paramInfo, Engine, byId, delaySeconds };
+  root.FX = { TYPES, NOTES, paramInfo, Engine, byId, delaySeconds, plugValues };
 })(self);

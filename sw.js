@@ -7,14 +7,14 @@
  * VERSION must match the ?v= in index.html (tests/pwa_test.py checks this).
  * A new VERSION = a new cache; the app then offers "Update".
  */
-const VERSION = '1.0.1';
+const VERSION = '1.1.0'; // test builds between releases add -bN, so browsers and the installed app fetch the new files
 const CACHE = 'tmm-' + VERSION;
 const V = '?v=' + VERSION;
 const ASSETS = [
   './', './index.html', './manifest.webmanifest',
   './config/card-model12.js' + V, './config/mixer.js' + V, './config/mastering.js' + V, './loudness.js' + V,
-  './style.css' + V, './icons.js' + V, './model12.js' + V, './fx.js' + V, './master.js' + V, './trackmap.js' + V, './player.js' + V, './cardio.js' + V, './cover.js' + V, './flac.js' + V, './app.js' + V,
-  './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/cover.jpg',
+  './style.css' + V, './icons.js' + V, './model12.js' + V, './plugins/galactic.js' + V, './plugins/chamber2.js' + V, './plugins/tapedelay2.js' + V, './plugins/pressure5.js' + V, './plugins/totape6.js' + V, './plugins/kbverb.js' + V, './plugins/stonephaser.js' + V, './plugins/smoothdelay.js' + V, './plugins/greyhole.js' + V, './plugins/temper.js' + V, './plugins/thruzeroflanger.js' + V, './plugins/stereofreqshifter.js' + V, './plugins/baxandall2.js' + V, './plugins/air3.js' + V, './plugins/weight.js' + V, './plugins/buttercomp2.js' + V, './plugins/console7buss.js' + V, './plugins/wider.js' + V, './plugins/adclip8.js' + V, './plugins/cliponly2.js' + V, './plug.js' + V, './fx.js' + V, './master.js' + V, './trackmap.js' + V, './player.js' + V, './cardio.js' + V, './cover.js' + V, './flac.js' + V, './app.js' + V,
+  './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/cover.jpg', './icons/logomark.svg', './fonts/montserrat.woff',
 ];
 
 self.addEventListener('install', (e) => {
@@ -41,7 +41,7 @@ self.addEventListener('fetch', (e) => {
     // the page: network first, so a new version shows up; cached copy when offline
     e.respondWith((async () => {
       try {
-        const res = await fetch(req);
+        const res = await fetch(req, { cache: 'no-cache' }); // always ask the server, never the browser's own cache: a new build shows up on reload
         if (res.ok) (await caches.open(CACHE)).put('./index.html', res.clone());
         return res;
       } catch (err) {

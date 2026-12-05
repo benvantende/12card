@@ -1,0 +1,3 @@
+// <string> for the Airwindows WebAssembly build (see <set>)
+#pragma once
+namespace std { struct string { string(const char*) {} }; }
