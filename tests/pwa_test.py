@@ -1,5 +1,5 @@
 # Checks the installable-app (PWA) parts in Chrome:
-#  - VERSION in sw.js matches the ?v= in index.html
+#  - VERSION in sw.js matches the ?v= and <meta name="app-version"> in index.html
 #  - Chrome reports no installability errors and the manifest parses
 #  - the service worker takes control and the app starts offline
 #  - a new version is offered with "Update now" and loads after clicking it
@@ -20,6 +20,8 @@ def main_sync():
     swv = re.search(r"const VERSION = '([^']+)'", sw).group(1)
     htmlv = set(re.findall(r"\?v=([0-9A-Za-z.\-]+)", html))
     check(htmlv == {swv}, f"sw.js VERSION {swv} matches index.html ?v= {sorted(htmlv)}")
+    meta = re.search(r'<meta name="app-version" content="([^"]+)"', html)
+    check(meta and meta.group(1) == swv, f"<meta name=\"app-version\"> {meta and meta.group(1)} matches sw.js VERSION {swv}")
     assets = re.findall(r"'\./([^'?]*)", sw)
     missing = [a for a in assets if a and not os.path.exists(os.path.join(APP, a))]
     check(not missing, f"every cached file exists {missing}")
