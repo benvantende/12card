@@ -75,6 +75,7 @@
       this.mode = 'multi';       // 'multi' (CH1–10 through the mixer) or 'main' (TR11/12 recording)
       this.settings = {};
       for (const s of STRIPS) this.settings[s.id] = Object.assign({}, DEFAULT_STRIP, s.mixRec ? { mute: true } : {});
+      this.groups = { strips: {}, names: {}, links: [] };
       this.master = { fader: MAIN_DEFAULT };
       // the effect: type, its one parameter (0…1), FX return fader, mute, tempo (from the song unless changed)
       this.fxs = [fxDefaults(0), fxDefaults(1)]; // FX 1 and FX 2: type, its one parameter, return fader, mute, tempo
@@ -116,7 +117,7 @@
       g.master = ctx.createGain();
       // main fader → mastering → out (the meters and the clip warning read after the mastering)
       g.mastering = new root.Master.Mastering(ctx);
-      g.mastering.set(this._masterStack(), this.mastering.amount, true);
+      g.mastering.set(meters && this.bare ? [] : this._masterStack(), this.mastering.amount, true); // live Main mix and mixdowns: no mastering
       g.master.connect(g.mastering.input);
       g.mastering.output.connect(destination);
       if (meters) {
@@ -184,7 +185,38 @@
       if (g) g.master.gain.setTargetAtTime(faderGain(this.master.fader), ctx.currentTime, 0.02);
     }
 
+    // ---------- groups: strips whose MUTE and SOLO move together (A, B, C) ----------
+    /** Put a strip in group 'A'..'C', or take it out (''). A strip in a stereo link leaves it. */
+    setGroup(id, g) {
+      if (g && this.linkHead(id)) this.setLink(this.linkHead(id), false);
+      if (g) this.groups.strips[id] = g; else delete this.groups.strips[id];
+    }
+    setGroupName(g, name) { if (name) this.groups.names[g] = name; else delete this.groups.names[g]; }
+    /** The strips in the same group as this one (itself included). */
+    groupOf(id) { const g = this.groups.strips[id]; return g ? STRIPS.map((s) => s.id).filter((x) => this.groups.strips[x] === g) : [id]; }
+
+    // ---------- stereo links: 1-2, 3-4 or 5-6 as one stereo channel (everything but PAN goes together) ----------
+    /** The pair's first strip ('1', '3', '5') if this strip can be linked, else null. */
+    pairHead(id) { const n = +id; return n >= 1 && n <= 6 && String(n) === id ? String(n % 2 ? n : n - 1) : null; }
+    /** The first strip of the link this strip is in, or null. */
+    linkHead(id) { const h = this.pairHead(id); return h && this.groups.links.includes(h) ? h : null; }
+    /** The other strip of a linked pair, or null. */
+    partnerOf(id) { const h = this.linkHead(id); return h ? (id === h ? String(+h + 1) : h) : null; }
+    /** Link or unlink a pair. Linking: both leave their groups, the second strip takes the first one's settings, PAN goes hard left and right. */
+    setLink(head, on) {
+      const two = String(+head + 1);
+      const was = this.groups.links.includes(head);
+      this.groups.links = this.groups.links.filter((h) => h !== head);
+      if (!on) { if (was) { this.set(head, 'pan', 0); this.set(two, 'pan', 0); } return; } // separate strips again: PAN back to the centre
+      delete this.groups.strips[head]; delete this.groups.strips[two];
+      for (const [k, v] of Object.entries(this.settings[head])) if (k !== 'pan') this.set(two, k, v);
+      this.groups.links.push(head);
+      this.set(head, 'pan', -1); this.set(two, 'pan', 1);
+    }
+
     set(id, key, value) {
+      const partner = key !== 'pan' && !this._mirror ? this.partnerOf(id) : null;
+      if (partner) { this._mirror = true; try { this.set(partner, key, value); } finally { this._mirror = false; } }
       this.settings[id][key] = value;
       // solo affects every strip
       if (key === 'solo') this._applyAll(); else this._applyStrip(id);
@@ -227,7 +259,9 @@
       return JSON.stringify(stackNorm(this.mastering.stack)) !== JSON.stringify(stackNorm(stackFrom(this._masterPreset())));
     }
 
-    _applyMastering() { if (this.nodes) this.nodes.mastering.set(this._masterStack(), this.mastering.amount); }
+    // Main mix and mixdowns play the recording as it is: no mastering there (it's for your own mix of 1–10)
+    get bare() { return this.mode === 'main' || !!this.rawMix; }
+    _applyMastering() { if (this.nodes) this.nodes.mastering.set(this.bare ? [] : this._masterStack(), this.mastering.amount); }
 
     /** Change a setting of FX 1 (n = 0) or FX 2 (n = 1). */
     setFx(key, value, n = 0) {
@@ -272,6 +306,7 @@
         return o;
       });
       const out = { v: 1, strips, master: this.master.fader, fx, fx2 };
+      if (Object.keys(this.groups.strips).length || this.groups.links.length) out.groups = { strips: Object.assign({}, this.groups.strips), names: Object.assign({}, this.groups.names), links: this.groups.links.slice() };
       const m = this.mastering;
       if (m.preset || m.loudness != null || this._masterStack().length) out.mastering = { preset: m.preset, amount: m.amount, loudness: m.loudness, stack: stackNorm(m.stack) };
       return out;
@@ -283,6 +318,11 @@
         this.settings[s.id] = Object.assign({}, DEFAULT_STRIP, s.mixRec ? { mute: true } : {}, (mix && mix.strips && mix.strips[s.id]) || {});
       }
       this.master.fader = mix && typeof mix.master === 'number' ? mix.master : MAIN_DEFAULT;
+      const gs = (mix && mix.groups) || {};
+      this.groups = { strips: {}, names: Object.assign({}, gs.names || {}), links: (gs.links || []).filter((h) => ['1', '3', '5'].includes(h)) };
+      for (const [id, g] of Object.entries(gs.strips || {})) if (['A', 'B', 'C'].includes(g) && !this.linkHead(id)) this.groups.strips[id] = g;
+      // 11/12 (the recorded main mix) is not part of the Multitrack console: always muted there
+      for (const s of STRIPS) if (s.mixRec) this.settings[s.id].mute = true;
       const songTempo = this.songTempo(this.song);
       this.fxs = ['fx', 'fx2'].map((key, n) => {
         const saved = (mix && mix[key]) || {};
@@ -402,6 +442,7 @@
       if (mode === this.mode) return;
       const was = this.playing, pos = this.position;
       this.stop(); this.mode = mode; this.offsetSec = pos;
+      this._applyMastering();
       if (was) this.play(); else this.onstate();
     }
 
@@ -564,6 +605,7 @@
       el.src = this.url;
       this.source = p.ctx.createMediaElementSource(el);
       this.source.connect(p.nodes.master);
+      p.rawMix = true; p._applyMastering();   // a mixdown plays as it is: no mastering
       for (const ev of ['play', 'pause', 'ended', 'seeked', 'loadedmetadata']) el.addEventListener(ev, () => this.onstate());
       el.addEventListener('error', () => p.onerror('Could not play this file: ' + name));
       this.el = el;
@@ -584,6 +626,7 @@
       }
       if (this.url) URL.revokeObjectURL(this.url);
       this.el = null; this.url = null; this.name = '';
+      if (this.p.rawMix) { this.p.rawMix = false; this.p._applyMastering(); }
     }
 
     get active() { return !!this.el; }

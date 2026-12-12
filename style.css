@@ -138,7 +138,33 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
 .mix-hint button { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; text-decoration: underline; }
 .strip { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 4px; flex: 1 1 0; min-width: 64px; max-width: 124px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .strip.empty { opacity: .45; }
-.strip h3 { margin: 0 0 4px; font-size: 14px; }
+/* the strip number in a box like MUTE and SOLO; groups colour its border, a stereo link brackets the pair in white */
+.strip, .vb-groups { --grp-A: #e06aa8; --grp-B: #4cc2b0; --grp-C: #d4bc45; --led-white: #f4f5f7; }
+.strip .chbox { min-width: 30px; text-align: center; font-size: 13px; font-weight: 700; padding: 2px 6px; border-radius: 4px; border: 1px solid #555; background: #222; margin-bottom: 2px; }
+.strip .chbox[data-group="A"] { border-color: var(--grp-A); }
+.strip .chbox[data-group="B"] { border-color: var(--grp-B); }
+.strip .chbox[data-group="C"] { border-color: var(--grp-C); }
+.strip .chbox.linked { border-color: var(--led-white); }
+.strip .chbox.linked.left { border-left-width: 3px; }
+.strip .chbox.linked.right { border-right-width: 3px; }
+.strip.mixrec .chbox { color: var(--accent); }
+/* the indicator under the number: a light, glowing when on (as in the xd500 app) */
+.grp-dot { display: block; width: 9px; height: 9px; margin: 0 auto 5px; padding: 0; border-radius: 50%; border: 1.5px solid #5b636c; background: #1b1e22; cursor: pointer; }
+.grp-dot:hover, .grp-dot:focus-visible { border-color: var(--text); }
+.grp-dot[data-group="A"] { background: var(--grp-A); border-color: var(--grp-A); box-shadow: 0 0 6px 1px color-mix(in srgb, var(--grp-A) 70%, transparent); }
+.grp-dot[data-group="B"] { background: var(--grp-B); border-color: var(--grp-B); box-shadow: 0 0 6px 1px color-mix(in srgb, var(--grp-B) 70%, transparent); }
+.grp-dot[data-group="C"] { background: var(--grp-C); border-color: var(--grp-C); box-shadow: 0 0 6px 1px color-mix(in srgb, var(--grp-C) 70%, transparent); }
+.grp-dot[data-link] { background: var(--led-white); border-color: var(--led-white); box-shadow: 0 0 6px 1px rgba(255, 255, 255, .55); }
+.grp-chip[data-group="A"] { background: var(--grp-A); }
+.grp-chip[data-group="B"] { background: var(--grp-B); }
+.grp-chip[data-group="C"] { background: var(--grp-C); }
+.vb-groups { display: inline-flex; gap: 6px; margin-left: auto; }
+.vb-groups[hidden] { display: none; }
+/* dividers: 15px of space on both sides of the line, counting the 5px the icon buttons have around their icon (the bar's own gap is 10px) */
+.vb-groups:not([hidden]) { padding-right: 15px; border-right: 1px solid var(--line); }
+.vb-groups:not([hidden]) + .vb-snaps { margin-left: 0; }
+.grp-chip { font: 700 11px/1 system-ui, sans-serif; letter-spacing: .04em; color: #14171a; border: 0; border-radius: 10px; padding: 4px 9px; cursor: text; }
+.grp-chip .grp-name { width: 9em; font: inherit; color: inherit; background: rgba(255,255,255,.35); border: 0; border-radius: 6px; padding: 1px 4px; outline: none; text-transform: uppercase; }
 .knob-wrap { display: flex; flex-direction: column; align-items: center; }
 .knob { --c: var(--knob-eq); --rot: 0deg; width: 30px; height: 30px; border-radius: 50%; position: relative; cursor: ns-resize; touch-action: none;
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 70%, white), var(--c) 55%, color-mix(in srgb, var(--c) 60%, black)); box-shadow: 0 1px 3px #0008; }
@@ -182,7 +208,7 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
 .strip-meter { width: 5px; background: #0c0d0f; border-radius: 2px; position: relative; overflow: hidden; }
 .strip-meter i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(to top, var(--ok) 70%, var(--warn) 88%, var(--danger)); }
 .led { width: 7px; height: 7px; border-radius: 50%; background: #333; }
-.led.on { background: var(--ok); }
+.led.on { background: var(--ok); box-shadow: 0 0 6px 1px color-mix(in srgb, var(--ok) 65%, transparent); }
 
 /* transport */
 /* backlit LCD: dark bezel, glowing screen, faint pixel grid and unlit segments, glass reflection */
@@ -339,7 +365,6 @@ dialog h3 { margin: 0 0 12px; }
 .trk-row .field { flex: 1; }
 .trk-row select { display: block; width: 100%; margin-top: 6px; font: inherit; font-size: 16px; padding: 7px 8px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; }
 .trk-arrow { font-size: 20px; padding-bottom: 8px; color: var(--muted); }
-.strip.mixrec h3 { color: var(--accent); }
 
 /* clear tracks dialog */
 .clr-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 12px; margin-top: 12px; }
@@ -566,8 +591,8 @@ dialog h3 { margin: 0 0 12px; }
 .readout b { font-size: 14px; font-weight: 600; letter-spacing: .5px; white-space: nowrap; }
 
 /* snapshots on the Multitrack bar */
-.vb-snaps { display: inline-flex; gap: 2px; margin-left: auto; margin-right: 10px; padding-right: 10px; border-right: 1px solid var(--line); }
-.view-bar .vb-snaps + .vb-mix { margin-left: 0; }
+.vb-snaps { display: inline-flex; gap: 2px; margin-left: auto; padding-right: 14px; border-right: 1px solid var(--line); }
+.view-bar .vb-snaps + .vb-mix { margin-left: -1px; }
 .snap { position: relative; color: var(--muted); opacity: .55; }
 .snap i { position: absolute; right: 1px; bottom: 0; font-style: normal; font-size: 8px; font-weight: 700; }
 .snap.filled { color: var(--warn); opacity: 1; }
@@ -711,3 +736,7 @@ dialog h3 { margin: 0 0 12px; }
   opacity: 0; transform: translateY(-4px); transition: opacity .12s, transform .12s; }
 .tip.wide { white-space: normal; width: 272px; }
 .tip.show { opacity: 1; transform: none; }
+
+/* switched off in Main mix: the FX return faders and their MUTE */
+.master .fader-wrap.dim, .master-labels .fx-label.dim { opacity: .35; }
+.master .fader-wrap.dim .fader { cursor: default; }

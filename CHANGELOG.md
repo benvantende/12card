@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.0 (2026-12-12)
+
+- **Groups:** strips in group A, B or C mute and solo together; Alt-click works on one strip only. Name a group on the Multitrack bar. Click the light under a strip's number to set it.
+- **Stereo channels:** Shift-click the light on 1-2, 3-4 or 5-6 to link the pair: everything but PAN goes together, PAN hard left and right. Shown with a white bracket and white lights. Groups and stereo channels are saved with the mix.
+- The strip number sits in a box like MUTE and SOLO; the lights glow, as do the "track has audio" lights.
+- 11/12 (the recorded main mix) is shown but greyed out in Multitrack: it isn't mixed there any more. Play it with Main mix.
+- **Main mix** plays the recording without mastering or effects: the MASTERING panel and the FX 1 and FX 2 return faders and MUTE are greyed out there (before, touching an FX fader switched back to Multitrack).
+- **Mixdowns** play as they are too: no mastering and no effects, with the same panels greyed out.
+- Undoing a stereo channel (back to separate strips or to a group) puts PAN of both strips back to the centre.
+- The Multitrack bar says it short ("CH 1–10 console", "CH 11/12 recorded"), with the details in a tooltip.
+- Icons now come from the shared house icon set (`icons.js`, synced from `_templates` with `sync-icons.sh`): same Lucide shapes, a few extra ones.
+- Tooltips: the Songs and Mixdowns tabs say what they hold (the Mixdowns tab: the raw mixdowns in `MUSIC`); the song names in the list no longer repeat themselves in a tooltip.
+
 ## 1.1.0 (2026-12-05)
 
 **Effects and mastering**

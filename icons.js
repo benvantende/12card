@@ -1,6 +1,13 @@
 /*
- * icons.js — one consistent icon set for the whole app.
+ * icons.js — the house icon set: one consistent set of icons for every app.
  * Shapes from Lucide (https://lucide.dev, ISC licence), embedded so the app works offline.
+ *
+ * MASTER COPY: _templates/common/app/icons.js. Edit only this file, then run ./sync-icons.sh
+ * (in the Claude folder) to copy it into every app that uses it. Copies in the apps are overwritten.
+ *
+ * Add new shapes from Lucide in the same way; class "f" on a shape fills it instead of stroking it.
+ * Usage: icon('trash') returns an <svg class="ic"> in the text colour; an element with
+ * data-icon="trash" gets its icon on load (its text, if any, follows in a <span>).
  */
 (function (root) {
   'use strict';
@@ -43,7 +50,26 @@
     importFile: '<path d="M12 3v12"/><path d="m8 11 4 4 4-4"/><path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/>',
     exportFile: '<path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M8 9H4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-4"/>',
     disc: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    minus: '<path d="M5 12h14"/>',
+    chevronRight: '<path d="m9 18 6-6-6-6"/>',
+    arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+    stop: '<rect class="f" x="6" y="6" width="12" height="12" rx="1.5"/>',
+    refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
   };
   root.icon = (name, cls = '') =>
     `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
+  /* every element with data-icon="name": the icon, then its text (if any) in a <span> */
+  root.hydrateIcons = (scope = document) => scope.querySelectorAll('[data-icon]').forEach((b) => {
+    if (b.querySelector(':scope > svg.ic')) return;   // already has its icon
+    const t = b.textContent.trim(); b.textContent = '';
+    b.insertAdjacentHTML('afterbegin', root.icon(b.dataset.icon));
+    if (t) { const s = document.createElement('span'); s.textContent = t; b.append(s); }
+  });
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => root.hydrateIcons());
+    else root.hydrateIcons();
+  }
 })(self);

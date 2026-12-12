@@ -124,6 +124,66 @@ async def main():
         res = await pg.inner_text("#checkResult"); await pg.click("#checkClose")
         check("could be read" in res and "could not" not in res, f"Check card after saving a mix: no false 'size changed' alarm ({res.strip()[:60]})")
         await pg.evaluate("app.player.set('1', 'pan', 0)")
+        # groups: strips 1 and 2 in group A, MUTE and SOLO go together, Alt-click is one strip only, saved with the mix
+        await pg.click('.grp-dot[data-strip="1"]'); await pg.click('.grp-dot[data-strip="2"]')
+        g = await pg.evaluate("[app.player.groups.strips['1'], app.player.groups.strips['2'], document.querySelector('.strip[data-strip=\"1\"] .chbox').dataset.group, !document.getElementById('vbGroups').hidden]")
+        check(g == ["A", "A", "A", True], f"group dots put strips 1 and 2 in group A, shown on the Multitrack bar ({g})")
+        await pg.click('.sw.mute[data-strip="1"]')
+        m = await pg.evaluate("[app.player.settings['1'].mute, app.player.settings['2'].mute, document.querySelector('.sw.mute[data-strip=\"2\"]').classList.contains('on')]")
+        await pg.click('.sw.mute[data-strip="2"]')
+        m2 = await pg.evaluate("[app.player.settings['1'].mute, app.player.settings['2'].mute]")
+        await pg.click('.sw.solo[data-strip="1"]', modifiers=["Alt"])
+        s1 = await pg.evaluate("[app.player.settings['1'].solo, app.player.settings['2'].solo]")
+        await pg.click('.sw.solo[data-strip="1"]', modifiers=["Alt"])
+        check(m == [True, True, True] and m2 == [False, False] and s1 == [True, False], f"MUTE goes together in a group ({m}, {m2}); Alt-click SOLO is one strip only ({s1})")
+        await pg.click('.grp-chip[data-group="A"]'); await pg.keyboard.type("drums"); await pg.keyboard.press("Enter")
+        await pg.click("#mixSave"); await pg.wait_for_timeout(400)
+        saved = await pg.evaluate("JSON.parse(app.state.card.meta.CUTME.mix).groups")
+        check(saved == {"strips": {"1": "A", "2": "A"}, "names": {"A": "DRUMS"}, "links": []} and await pg.inner_text('.grp-chip[data-group="A"]') == "DRUMS", f"group renamed DRUMS and saved with the mix ({saved})")
+        await pg.locator('#viewBar').screenshot(path="/tmp/groups-bar.png"); await pg.locator('#mixer').screenshot(path="/tmp/groups-mixer.png")
+        await pg.click('.grp-dot[data-strip="1"]', button="right"); await pg.click('.grp-dot[data-strip="2"]', button="right")
+        check(await pg.evaluate("Object.keys(app.player.groups.strips).length") == 0 and await pg.evaluate("document.getElementById('vbGroups').hidden"), "right-click takes strips out of the group")
+        # stereo links: Shift-click on 1 links 1-2; everything but PAN goes together; PAN hard left/right
+        await pg.evaluate("app.player.set('1', 'hi', 0.3)")
+        await pg.click('.grp-dot[data-strip="1"]', modifiers=["Shift"])
+        st = await pg.evaluate("[app.player.groups.links, app.player.settings['1'].pan, app.player.settings['2'].pan, app.player.settings['2'].hi, document.querySelector('.strip[data-strip=\"1\"] .chbox').className, document.querySelector('.strip[data-strip=\"2\"] .chbox').className, !!document.querySelector('.grp-dot[data-strip=\"2\"][data-link]')]")
+        check(st[0] == ["1"] and st[1] == -1 and st[2] == 1 and abs(st[3] - 0.3) < 1e-9 and "left" in st[4] and "right" in st[5] and st[6], f"Shift-click links 1-2 as stereo: pans L/R, 2 takes 1's settings, bracket and white light ({st})")
+        await pg.evaluate("app.player.set('2', 'fader', 0.6); app.player.set('1', 'pan', -0.5)")
+        await pg.click('.sw.mute[data-strip="2"]')
+        ln = await pg.evaluate("[app.player.settings['1'].fader, app.player.settings['1'].pan, app.player.settings['2'].pan, app.player.settings['1'].mute, Number(document.querySelector('input.fader[data-strip=\"1\"]').value)]")
+        await pg.click('.sw.mute[data-strip="2"]')
+        check(ln == [0.6, -0.5, 1, True, 0.6], f"linked: fader and MUTE go together (and show on both), PAN stays separate ({ln})")
+        await pg.click('.grp-dot[data-strip="1"]', modifiers=["Shift"])   # undo the link
+        pc = await pg.evaluate("[app.player.settings['1'].pan, app.player.settings['2'].pan]")
+        check(pc == [0, 0], f"undoing a stereo link puts PAN back to the centre ({pc})")
+        await pg.click('.grp-dot[data-strip="1"]')                        # strip 1 in group A
+        await pg.click('.grp-dot[data-strip="2"]', modifiers=["Shift"])   # asks: a group strip becomes stereo
+        await pg.wait_for_selector("#choiceDlg[open]"); await pg.click('#choiceButtons button:has-text("Stereo channel")'); await pg.wait_for_timeout(150)
+        g3 = await pg.evaluate("[app.player.groups.links, app.player.groups.strips['1'] || '']")
+        await pg.locator('#mixer').screenshot(path="/tmp/groups-mixer2.png")
+        await pg.click('.grp-dot[data-strip="1"]')                        # asks: leave the stereo channel for a group
+        await pg.wait_for_selector("#choiceDlg[open]"); await pg.click('#choiceButtons button:has-text("Group")'); await pg.wait_for_timeout(150)
+        g1 = await pg.evaluate("[app.player.groups.links, app.player.groups.strips['1'], app.player.settings['1'].pan, app.player.settings['2'].pan]")
+        check(g3 == [["1"], ""] and g1 == [[], "A", 0, 0], f"Shift-click on a grouped strip asks and makes a stereo channel ({g3}); click on a stereo strip asks and makes it a group ({g1})")
+        await pg.click("#mixSave"); await pg.wait_for_timeout(300)
+        saved = await pg.evaluate("JSON.parse(app.state.card.meta.CUTME.mix).groups")
+        check(saved["links"] == [] and saved["strips"] == {"1": "A"}, f"groups saved with the mix ({saved})")
+        await pg.evaluate("app.player.setGroup('1', '')"); await pg.click("#mixSave"); await pg.wait_for_timeout(300)
+        # 11/12 is shown but switched off in Multitrack; the bar text is short with the details in a tooltip
+        off = await pg.evaluate("[document.querySelector('.strip[data-strip=\"11/12\"]').classList.contains('off'), document.querySelector('.strip[data-strip=\"11/12\"]').inert, app.player.settings['11/12'].mute, document.querySelector('#viewBar span').textContent, document.querySelector('#viewBar span').title.length > 40]")
+        check(off == [True, True, True, "CH 1–10 console", True], f"11/12 off in Multitrack (still shown); short bar text with a tooltip ({off})")
+        # Main mix: no mastering, and the mastering panel is off
+        await pg.select_option("#mstPreset", "punch"); await pg.evaluate("document.getElementById('modeMain').disabled = false"); await pg.click("#modeMain"); await pg.wait_for_timeout(300)   # the test card has no 11/12
+        mm = await pg.evaluate("(() => { const ctx = new OfflineAudioContext(2, 128, 44100); return [app.player._graphOn(ctx, ctx.destination, true).nodes.mastering.cur.length, document.getElementById('masterPanel').inert]; })()")
+        fxoff = await pg.evaluate("['fxFader','fx2Fader','fxMute','fx2Mute'].map((id) => document.getElementById(id).disabled).concat(app.player.mode)")
+        live = await pg.evaluate("""[...document.querySelectorAll('#mixer input, #mixer button, #mixer .knob, #fxBox input, #fxBox select, #fxBox button, #masterPanel input, #masterPanel select, #masterPanel button, #masterStrip input, #masterStrip button')]
+          .filter((el) => !el.disabled && !el.closest('[inert]') && !el.hidden && el.offsetParent).map((el) => el.id || el.className)""")
+        check(live == ["masterFader"], f"Main mix: of all mixing controls only the MAIN fader works ({live})")
+        check(fxoff == [True, True, True, True, "main"], f"Main mix: the FX return faders and their MUTE are switched off, and the view stays on Main mix ({fxoff})")
+        await pg.click("#modeMulti"); await pg.wait_for_timeout(300)
+        mt = await pg.evaluate("(() => { const ctx = new OfflineAudioContext(2, 128, 44100); return [app.player._graphOn(ctx, ctx.destination, true).nodes.mastering.cur.length, document.getElementById('masterPanel').inert]; })()")
+        await pg.select_option("#mstPreset", ""); await pg.click("#mixSave"); await pg.wait_for_timeout(300)
+        check(mm == [0, True] and mt[0] > 0 and mt[1] is False, f"Main mix: no mastering, panel off; Multitrack: mastering on again ({mm}, {mt})")
         check(c1 == "rgb(229, 83, 75)" and c0 != c1, f"the Save icon itself turns red with unsaved changes ({c0} → {c1})")
         await pg.click('.song-item[data-folder="CUTME"]'); await pg.wait_for_timeout(400)
 
@@ -155,8 +215,9 @@ async def main():
         check("1 of 3 move" in notes and "2 in the cut part are removed" in notes and "TR03 is shorter" in notes, f"dialog: marks and the short track\n{notes}")
         check(await pg.is_disabled("#trimOk"), "needs the backup tick")
         await pg.screenshot(path="/tmp/trim_dlg.png")
+        h0 = await pg.evaluate("app.history.undo.length")   # mix saves before this are in the history too
         await pg.check("#trimBackupCheck"); await pg.click("#trimOk")
-        await pg.wait_for_function("document.getElementById('busy').hidden && app.history.undo.length === 1", timeout=20000)
+        await pg.wait_for_function(f"document.getElementById('busy').hidden && app.history.undo.length === {h0 + 1}", timeout=20000)
 
         r = await pg.evaluate(CHECK, [start, end])
         kept = (end - start) & ~1   # an even number of 24-bit frames: no pad byte

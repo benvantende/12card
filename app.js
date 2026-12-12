@@ -208,7 +208,7 @@
         s.warnings.length ? `<span class="badge warn" title="${esc(s.warnings.join('\n'))}">!</span>` : '',
       ].join('');
       return `<li class="song-item${s === state.selected ? ' selected' : ''}" data-folder="${esc(s.folder)}" tabindex="0">
-        <div class="song-name"><span class="nm" title="${esc(s.name)}">${esc(s.name)}</span>${statusIcons(s)}</div>
+        <div class="song-name"><span class="nm">${esc(s.name)}</span>${statusIcons(s)}</div>
         <div class="badges">${badges}</div>
         <div class="song-meta" title="${s.used}/12 tracks used">${mss(s.duration)} · ${mb(s.totalBytes)} · ${esc(ago(created))}</div>
         ${usageBar(s)}
@@ -246,6 +246,7 @@
     await mix.load(await m.getFile(), m.path.replace(/^MUSIC\//, '').replace(/\.wav$/i, ''));
     renderTransport();
     renderMixer();
+    renderFx();
     await mix.play();
   }
   $('musicList').addEventListener('click', (e) => {
@@ -362,7 +363,7 @@
     applySnap(snaps.slots[i]);
     toast(`Snapshot ${i + 1}.`);
   }
-  ['set', 'setMaster', 'setFx', 'setMastering', 'setMasterSlot', 'resetStrip'].forEach((k) => {
+  ['set', 'setMaster', 'setFx', 'setMastering', 'setMasterSlot', 'resetStrip', 'setGroup', 'setGroupName'].forEach((k) => {
     const f = player[k].bind(player);
     player[k] = (...args) => {
       const r = f(...args); mixChanged();
@@ -428,7 +429,7 @@
   });
   $('viewBar').addEventListener('click', async (e) => {
     const b = e.target.closest('button');
-    if (!b || !state.selected) return;
+    if (!b || !state.selected || b.classList.contains('grp-chip')) return; // group names have their own handler
     if (b.dataset.snap) { snapClick(+b.dataset.snap, e.shiftKey); return; }
     const s = state.selected;
     if (b.id === 'mixSave') { await saveMix(); return; }
@@ -2022,10 +2023,10 @@
           aria-label="${label} ${st.id}"></div><div class="knob-label">${label}</div></div>`;
       }).join('');
       // a strip that can't change what you hear is switched off: in Main mix (the recording plays as it is) and for empty tracks
-      const off = player.mode === 'main' || mix.active || !has;
-      const why = player.mode === 'main' || mix.active ? 'Main mix plays the recording on 11/12 as it is: the console is off. Switch to Multitrack to mix.' : !has ? 'Empty track: nothing to mix' : st.mixRec ? 'Tracks 11/12: usually the recorded main mix. Muted at the start so it does not double channels 1–10.' : '';
+      const off = player.mode === 'main' || mix.active || !has || st.mixRec; // 11/12 is the recorded mix: shown (for Swap), not mixed
+      const why = player.mode === 'main' || mix.active ? 'Main mix plays the recording on 11/12 as it is: the console is off. Switch to Multitrack to mix.' : st.mixRec ? 'Tracks 11/12: the recorded main mix. Not part of the Multitrack console (it would double channels 1–10); play it with Main mix. Use Swap to move it to 7/8 or 9/10.' : !has ? 'Empty track: nothing to mix' : '';
       return `<div class="strip${has ? '' : ' empty'}${off ? ' off' : ''}${st.mixRec ? ' mixrec' : ''}" data-strip="${st.id}" ${off ? 'inert' : ''} ${why ? `title="${esc(why)}"` : ''}>
-        <h3>${st.id}</h3>
+        ${stripHead(st.id)}
         ${knobs}
         <button class="sw mute${set.mute ? ' on' : ''}" data-strip="${st.id}" data-key="mute">MUTE</button>
         <div class="fader-row">
@@ -2040,6 +2041,77 @@
   }
 
   function knobDef(key) { return KNOBS.find((k) => k.key === key); }
+
+  // ---------- groups (MUTE and SOLO go together) and stereo links (1-2, 3-4, 5-6: everything but PAN goes together) ----------
+  const GROUPS = ['A', 'B', 'C'];
+  const groupLabel = (g) => player.groups.names[g] || `Group ${g}`;
+  /** The strip's number in a box, with its indicator light underneath. */
+  function stripHead(id) {
+    const g = player.groups.strips[id] || '', head = player.linkHead(id), pair = player.pairHead(id);
+    const side = head ? (id === head ? 'left' : 'right') : '';
+    const tip = head ? `Stereo channel ${head}-${+head + 1}: everything but PAN goes together (PAN is set hard left and right). Shift-click: separate strips again; click: put this strip in a group instead. Either way PAN goes back to the centre.`
+      : g ? `${groupLabel(g)}: MUTE and SOLO of these strips go together (Alt-click works on one strip only). Click for the next group, right-click to take the strip out.`
+      : `Click: put this strip in a group, so its MUTE and SOLO go together with the others in it.${pair ? ` Shift-click: link ${pair}-${+pair + 1} as one stereo channel (e.g. stereo drums): everything but PAN goes together, PAN hard left and right.` : ''}`;
+    return `<div class="chbox${g ? ' grouped' : ''}${side ? ` linked ${side}` : ''}" data-group="${g}">${id}</div><button type="button" class="grp-dot" data-strip="${id}" data-group="${g}"${head ? ' data-link="1"' : ''} title="${esc(tip)}" aria-label="Group of strip ${id}: ${head ? `stereo ${head}-${+head + 1}` : g ? esc(groupLabel(g)) : 'none'}"></button>`;
+  }
+  function regroup() { renderMixer(); renderGroups(); }
+  /** The groups in use, on the Multitrack bar: click a name to rename it. (Stereo links need no name.) */
+  function renderGroups() {
+    const box = $('vbGroups');
+    if (!box) return;
+    const used = GROUPS.filter((g) => Object.values(player.groups.strips).includes(g));
+    box.innerHTML = used.map((g) => `<button type="button" class="grp-chip" data-group="${g}" title="${esc(groupLabel(g))}: strips ${player.groupOf(Object.keys(player.groups.strips).find((x) => player.groups.strips[x] === g)).join(', ')}. Click to rename">${esc(groupLabel(g))}</button>`).join('');
+    box.hidden = !used.length;
+  }
+  /** A linked strip changed: show the same value on its partner. */
+  function syncControl(id, key) {
+    if (key === 'fader') { const f = $('mixer').querySelector(`input.fader[data-strip="${CSS.escape(id)}"]`); if (f) f.value = player.settings[id].fader; return; }
+    if (key === 'mute' || key === 'solo') { const b = $('mixer').querySelector(`.sw.${key}[data-strip="${CSS.escape(id)}"]`); if (b) b.classList.toggle('on', !!player.settings[id][key]); return; }
+    const k = $('mixer').querySelector(`.knob[data-strip="${CSS.escape(id)}"][data-key="${key}"]`);
+    if (k) updateKnob(k);
+  }
+  {
+    const set = player.set; // already wrapped for "unsaved changes"
+    player.set = (id, key, v) => { const r = set(id, key, v); const p = key !== 'pan' && player.partnerOf(id); if (p && !mixSave.quiet) syncControl(p, key); return r; };
+  }
+  $('mixer').addEventListener('click', async (e) => {
+    const d = e.target.closest('.grp-dot');
+    if (!d) return;
+    const id = d.dataset.strip, head = player.linkHead(id), pair = player.pairHead(id), cur = player.groups.strips[id] || '';
+    if (e.shiftKey) {
+      if (!pair) { toast('Stereo links are for 1-2, 3-4 and 5-6.'); return; }
+      if (head) { player.setLink(head, false); regroup(); toast(`${head}-${+head + 1} are separate strips again, PAN back to the centre.`); return; }
+      const inGroup = player.groups.strips[pair] || player.groups.strips[String(+pair + 1)];
+      if (inGroup && !(await choose('Stereo channel', `Make ${pair}-${+pair + 1} one stereo channel? ${pair === id ? 'They leave' : 'It leaves'} the group, and everything but PAN goes together from then on (strip ${+pair + 1} takes strip ${pair}'s settings).`,
+        [{ label: 'Cancel', value: false }, { label: 'Stereo channel', value: true, primary: true }]))) return;
+      player.setLink(pair, true); regroup();
+      return;
+    }
+    if (head) {
+      if (!(await choose('Stereo channel', `Leave the stereo channel ${head}-${+head + 1} and put strip ${id} in a group? PAN of both strips goes back to the centre.`, [{ label: 'Cancel', value: false }, { label: 'Group', value: true, primary: true }]))) return;
+      player.setLink(head, false); player.setGroup(id, 'A'); regroup();
+      return;
+    }
+    player.setGroup(id, GROUPS[(GROUPS.indexOf(cur) + 1) % (GROUPS.length + 1)] || ''); regroup();
+  });
+  $('mixer').addEventListener('contextmenu', (e) => {
+    const d = e.target.closest('.grp-dot');
+    if (!d) return;
+    e.preventDefault();
+    if (player.groups.strips[d.dataset.strip]) { player.setGroup(d.dataset.strip, ''); regroup(); }
+  });
+
+  $('viewBar').addEventListener('click', (e) => {
+    const c = e.target.closest('.grp-chip');
+    if (!c || c.querySelector('input')) return;
+    const g = c.dataset.group;
+    const inp = Object.assign(document.createElement('input'), { value: player.groups.names[g] || '', placeholder: `Group ${g}`, maxLength: 16, className: 'grp-name' });
+    c.textContent = ''; c.append(inp); inp.focus(); inp.select();
+    let over = false; // Enter re-draws the bar, which takes the field away and fires its blur: finish once
+    const done = (save) => { if (over) return; over = true; if (save) player.setGroupName(g, inp.value.trim().toUpperCase()); renderGroups(); renderMixer(); };
+    inp.addEventListener('keydown', (k) => { if (k.key === 'Enter') { k.preventDefault(); done(true); } else if (k.key === 'Escape') { k.preventDefault(); done(false); } k.stopPropagation(); });
+    inp.addEventListener('blur', () => done(true));
+  });
 
   function updateKnob(el) {
     const k = knobDef(el.dataset.key);
@@ -2100,9 +2172,13 @@
   $('mixer').addEventListener('click', (e) => {
     const b = e.target.closest('.sw');
     if (!b) return;
-    const id = b.dataset.strip, key = b.dataset.key;
-    player.set(id, key, !player.settings[id][key]);
-    b.classList.toggle('on', player.settings[id][key]);
+    const id = b.dataset.strip, key = b.dataset.key, v = !player.settings[id][key];
+    // a grouped strip takes the others in its group along; Alt-click: this strip only
+    for (const x of e.altKey ? [id] : player.groupOf(id)) {
+      player.set(x, key, v);
+      const el = $('mixer').querySelector(`.sw.${key}[data-strip="${CSS.escape(x)}"]`);
+      if (el) el.classList.toggle('on', v);
+    }
   });
 
   // ---------- value display for knobs and faders: a small backlit readout, like a mixing desk's ----------
@@ -2195,8 +2271,21 @@
       $(p + 'TempoReset').textContent = st ? `song (${fmtBpm(st)})` : 'song';
       $(p + 'Fader').value = s.ret;
       $(p + 'Mute').classList.toggle('on', s.mute);
-      $('fxBox').classList.toggle('dim', player.mode === 'main');
-      $('fxBox').inert = player.mode === 'main';   // the effects only work in Multitrack
+      const bare = player.mode === 'main' || mix.active;   // Main mix and mixdowns play the recording as it is
+      const why = mix.active ? 'A mixdown plays as it is: no effects. Select a song to use them.' : 'Main mix plays the recording as it is: no effects. Switch to Multitrack to use them.';
+      $('fxBox').classList.toggle('dim', bare);
+      $('fxBox').inert = bare;   // the effects only work in Multitrack
+      $('masterPanel').classList.toggle('dim', bare); // and so does mastering
+      $('masterPanel').inert = bare;
+      // the FX return faders and their MUTE too: nothing goes through the effects
+      for (const id of ['fxFader', 'fx2Fader', 'fxMute', 'fx2Mute']) {
+        $(id).disabled = bare;
+        $(id).closest('.fader-wrap, .fx-label').classList.toggle('dim', bare);
+        $(id).title = bare ? why : id.endsWith('Mute') ? `Mute FX ${id === 'fxMute' ? 1 : 2}` : '';
+      }
+      $('masterPanel').title = mix.active ? 'A mixdown plays as it is, without mastering. Select a song to master your own mix.'
+        : player.mode === 'main' ? 'Main mix plays the recorded mix on 11/12 as it is, without mastering. Switch to Multitrack to master your own mix.' : '';
+      if (bare && !$('mstStack').hidden) closeStack();
       $('fxTab' + n).classList.toggle('in-use', window.Player.STRIPS.some((x) => player.settings[x.id][SENDS[n]] > 0.01));
     });
     $('fxBox').classList.toggle('in-use', [0, 1].some((n) => $('fxTab' + n).classList.contains('in-use')));
@@ -2495,7 +2584,7 @@
     // [ ] step the open card; Esc closes; M opens and closes
     document.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.target.isContentEditable || document.querySelector('dialog[open]')) return;
-      if ((e.key === 'm' || e.key === 'M') && state.selected) { e.preventDefault(); ms.open ? closeStack() : openStack(); return; }
+      if ((e.key === 'm' || e.key === 'M') && state.selected && !player.bare && !mix.active) { e.preventDefault(); ms.open ? closeStack() : openStack(); return; }
       if (!ms.open) return;
       if (e.key === 'Escape') { e.preventDefault(); closeStack(); return; }
       if (e.key === '[' || e.key === ']') {
@@ -2525,7 +2614,6 @@
 
   function fxChange(n, key, value) {
     player.setFx(key, value, n);
-    if (player.mode === 'main') setMode('multi'); // the effects are only heard in multitrack
     renderFx();
   }
   FXP.forEach((p, n) => {
@@ -2565,14 +2653,14 @@
   /** Header above the console: always there, same height, says what you're listening to. */
   function updateMixHint() {
     const v = $('viewBar');
-    let ic, title, sub;
-    if (mix.active) { ic = 'disc'; title = 'Mixdown'; sub = `${esc(mix.name)} from the MUSIC folder · the console is not in use`; }
-    else if (player.mode === 'main') { ic = 'waveform'; title = 'Main mix'; sub = 'The recorded mix on tracks 11/12 · the console is not in use'; }
-    else { ic = 'sliders'; title = 'Multitrack'; sub = 'Channels 1–10 through the preview console · 11/12 has its own strip'; }
+    let ic, title, sub, tip;
+    if (mix.active) { ic = 'disc'; title = 'Mixdown'; sub = esc(mix.name); tip = `${mix.name}: a raw mixdown from the card's MUSIC folder. The console is not in use.`; }
+    else if (player.mode === 'main') { ic = 'waveform'; title = 'Main mix'; sub = 'CH 11/12 recorded'; tip = 'The recorded main mix on tracks 11/12, as it is. The console is not in use.'; }
+    else { ic = 'sliders'; title = 'Multitrack'; sub = 'CH 1–10 console'; tip = 'Tracks 1–10 through the preview console. 11/12 holds the recorded main mix: it is shown, but not mixed here (play it with Main mix).'; }
     const actions = !mix.active && player.mode === 'multi' && state.selected
-      ? `<span class="vb-snaps" role="group" aria-label="Snapshots">${[0, 1, 2].map((i) => `<button type="button" class="vb-icon snap" id="snap${i}" data-snap="${i}" aria-label="Snapshot ${i + 1}">${icon('camera')}<i>${i + 1}</i></button>`).join('')}</span><span class="vb-mix">${canEdit() ? `<button type="button" class="vb-icon mix-save idle" id="mixSave" aria-label="Save the mix" disabled>${icon('save')}</button><button type="button" class="vb-icon" id="mixReset" aria-label="Revert the mix" title="Revert: back to the last saved mix, or to the default mix">${icon('rotateCcw')}</button>` : ''}</span>` : '';
-    v.innerHTML = `${icon(ic)}<b>${title}</b><span>${sub}</span>${actions}`;
-    if (actions) { setMixState(mixSave.state); renderSnaps(); }
+      ? `<span class="vb-groups" id="vbGroups" hidden></span><span class="vb-snaps" role="group" aria-label="Snapshots">${[0, 1, 2].map((i) => `<button type="button" class="vb-icon snap" id="snap${i}" data-snap="${i}" aria-label="Snapshot ${i + 1}">${icon('camera')}<i>${i + 1}</i></button>`).join('')}</span><span class="vb-mix">${canEdit() ? `<button type="button" class="vb-icon mix-save idle" id="mixSave" aria-label="Save the mix" disabled>${icon('save')}</button><button type="button" class="vb-icon" id="mixReset" aria-label="Revert the mix" title="Revert: back to the last saved mix, or to the default mix">${icon('rotateCcw')}</button>` : ''}</span>` : '';
+    v.innerHTML = `${icon(ic)}<b title="${esc(tip)}">${title}</b><span title="${esc(tip)}">${sub}</span>${actions}`;
+    if (actions) { setMixState(mixSave.state); renderSnaps(); renderGroups(); }
     v.dataset.view = mix.active ? 'mixdown' : player.mode;
   }
 

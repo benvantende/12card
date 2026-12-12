@@ -482,6 +482,17 @@ async def main():
           return [h.channels, h.bitsPerSample, h.frames === li.frames];
         }""")
         check(mixok == [2, 16, True], f"MUSIC/tv_2-MIX_01.wav = TR11 left, TR12 right, interleaved: {mixok}")
+        # a mixdown plays as it is: no mastering, and the effects and mastering panel are off
+        await pg.evaluate("app.player.setMastering('preset', 'punch')")
+        await pg.click('.tab[data-tab="music"]'); await pg.click('#musicList .song-item[data-path="MUSIC/tv_2-MIX_01.wav"]'); await pg.wait_for_timeout(400)
+        md = await pg.evaluate("[app.player.nodes.mastering.cur.length, document.getElementById('masterPanel').inert, document.getElementById('fxBox').inert, document.getElementById('fxFader').disabled]")
+        live = await pg.evaluate("""[...document.querySelectorAll('#mixer input, #mixer button, #mixer .knob, #fxBox input, #fxBox select, #fxBox button, #masterPanel input, #masterPanel select, #masterPanel button, #masterStrip input, #masterStrip button')]
+          .filter((el) => !el.disabled && !el.closest('[inert]') && !el.hidden && el.offsetParent).map((el) => el.id || el.className)""")
+        dims = await pg.evaluate("['fxBox','masterPanel'].map((id) => document.getElementById(id).classList.contains('dim'))")
+        check(live == ["masterFader"] and dims == [True, True], f"mixdown: FX and MASTERING greyed out like Main mix, only the MAIN fader works ({live}, {dims})")
+        await pg.click('.tab[data-tab="songs"]'); await pg.click('.song-item[data-folder="tv"]'); await pg.wait_for_timeout(400)
+        back = await pg.evaluate("[app.player.nodes.mastering.cur.length > 0 || app.player._masterStack().length > 0, document.getElementById('masterPanel').inert]")
+        check(md == [0, True, True, True] and back == [True, False], f"mixdown: no mastering, effects and mastering off; back on the song: on again ({md}, {back})")
         await pg.click("#undoBtn")
         await pg.wait_for_function("!app.state.card.music.some(m => m.path === 'MUSIC/tv_2-MIX_01.wav')")
         check(True, "undo export removes the new file")
@@ -1068,8 +1079,8 @@ async def main():
         await pg.click("#modeMain"); await pg.wait_for_timeout(200)
         off = await pg.evaluate("[...document.querySelectorAll('#mixer .strip')].every(s => s.inert && s.classList.contains('off')) && document.getElementById('fxBox').inert")
         await pg.click("#modeMulti"); await pg.wait_for_timeout(200)
-        on = await pg.evaluate("[...document.querySelectorAll('#mixer .strip')].filter(s => !s.classList.contains('empty')).every(s => !s.inert)")
-        check(off and on, "Main mix: channel strips and effects are switched off (the recording plays as it is); Multitrack: on again")
+        on = await pg.evaluate("[...document.querySelectorAll('#mixer .strip')].filter(s => !s.classList.contains('empty') && !s.classList.contains('mixrec')).every(s => !s.inert) && document.querySelector('.strip.mixrec').inert")
+        check(off and on, "Main mix: channel strips and effects are switched off (the recording plays as it is); Multitrack: on again, except 11/12 (shown, not mixed)")
         # readout: shows on hover, stays while dragging
         await pg.hover('#mixer .knob[data-strip="1"][data-key="hi"]'); await pg.wait_for_timeout(100)
         ro = await pg.evaluate("[!document.querySelector('.readout').hidden, document.querySelector('.readout').innerText]")
