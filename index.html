@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>12card</title>
-  <meta name="app-version" content="1.2.0"> <!-- the app version; keep VERSION in sw.js the same -->
+  <meta name="app-version" content="1.2.0-b3"> <!-- the app version; keep VERSION in sw.js the same -->
   <meta name="theme-color" content="#1d2024">
   <!-- the app is dark by design: keep browser dark modes (Chrome auto dark, Dark Reader) from recolouring it -->
   <meta name="color-scheme" content="dark">
@@ -14,12 +14,12 @@
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <link rel="stylesheet" href="style.css?v=1.2.0">
+  <link rel="stylesheet" href="style.css?v=1.2.0-b3">
 </head>
 <body>
   <header class="topbar">
     <h1 class="brand"><img class="logomark" src="icons/logomark.svg" alt="" width="26" height="26"><span class="logo"><b>12</b>card</span><span class="tagline">TASCAM Model 12 SD Card Manager</span></h1>
-    <span class="version" title="App version">v1.2.0</span>
+    <span class="version" title="App version (build 1.2.0-b3)">v1.2.0</span>
     <span id="modeBadge" class="readonly-badge">Read-only</span>
     <div class="spacer"></div>
     <button id="installBtn" class="btn" hidden title="Install as an app on this computer" data-icon="download">Install app</button>
@@ -337,6 +337,7 @@
         <label><input type="radio" name="expTo" value="download"> Download to this computer <small>as FLAC: lossless, with title, artist and cover · nothing on the card changes</small></label>
       </div>
       <label id="expTrimRow" class="exp-trim"><input id="expTrim" type="checkbox" checked> <span><b>Trim the silence</b> at the start and end <small>The Model 12 always records some silence before and after the music. Keeps ¼ s before the first sound and 1 s after the last, so nothing gets cut off.</small></span></label>
+      <label id="expHandoffRow" class="exp-trim" hidden title="For a My mix that 80smaster will master:&#10;no Limit slot, no LOUDNESS normalisation."><input id="expHandoff" type="checkbox"> <span><b>For 80smaster</b> (bypass limiter and loudness) <small>Keeps your console mix and character slots, but skips the Limit slot and LUFS normalisation so 80smaster handles final limiting.</small></span></label>
       <fieldset id="expMeta" class="exp-meta" hidden>
         <div class="em-head">Any song info to add or change?<small>Written into the downloaded file as tags, so music players and DAWs show it. Files on the card stay exactly like the Model 12's own, without tags.</small></div>
         <label class="mf mf-title"><span>Title</span><input id="expMeta_title"></label>
@@ -401,40 +402,40 @@
     <div id="busyStuck" class="busy-stuck" hidden>Nothing has happened for a while. Is the card still connected?<br>Check it (and that it's mounted), then reload 12card. Every change is checked, so the card isn't left half-done.<button type="button" id="busyReload" class="btn">Reload 12card</button></div></div></div>
 
   <!-- configuration (plain JSON inside): card format and console setup -->
-  <script src="config/card-model12.js?v=1.2.0"></script>
-  <script src="config/mixer.js?v=1.2.0"></script>
-  <script src="config/mastering.js?v=1.2.0"></script>
-  <script src="icons.js?v=1.2.0"></script>
-  <script src="model12.js?v=1.2.0"></script>
-  <script src="loudness.js?v=1.2.0"></script>
-  <script src="plugins/galactic.js?v=1.2.0"></script>
-  <script src="plugins/chamber2.js?v=1.2.0"></script>
-  <script src="plugins/tapedelay2.js?v=1.2.0"></script>
-  <script src="plugins/pressure5.js?v=1.2.0"></script>
-  <script src="plugins/totape6.js?v=1.2.0"></script>
-  <script src="plugins/kbverb.js?v=1.2.0"></script>
-  <script src="plugins/stonephaser.js?v=1.2.0"></script>
-  <script src="plugins/smoothdelay.js?v=1.2.0"></script>
-  <script src="plugins/greyhole.js?v=1.2.0"></script>
-  <script src="plugins/temper.js?v=1.2.0"></script>
-  <script src="plugins/thruzeroflanger.js?v=1.2.0"></script>
-  <script src="plugins/stereofreqshifter.js?v=1.2.0"></script>
-  <script src="plugins/baxandall2.js?v=1.2.0"></script>
-  <script src="plugins/air3.js?v=1.2.0"></script>
-  <script src="plugins/weight.js?v=1.2.0"></script>
-  <script src="plugins/buttercomp2.js?v=1.2.0"></script>
-  <script src="plugins/console7buss.js?v=1.2.0"></script>
-  <script src="plugins/wider.js?v=1.2.0"></script>
-  <script src="plugins/adclip8.js?v=1.2.0"></script>
-  <script src="plugins/cliponly2.js?v=1.2.0"></script>
-  <script src="plug.js?v=1.2.0"></script>
-  <script src="fx.js?v=1.2.0"></script>
-  <script src="master.js?v=1.2.0"></script>
-  <script src="player.js?v=1.2.0"></script>
-  <script src="cardio.js?v=1.2.0"></script>
-  <script src="trackmap.js?v=1.2.0"></script>
-  <script src="cover.js?v=1.2.0"></script>
-  <script src="flac.js?v=1.2.0"></script>
-  <script src="app.js?v=1.2.0"></script>
+  <script src="config/card-model12.js?v=1.2.0-b3"></script>
+  <script src="config/mixer.js?v=1.2.0-b3"></script>
+  <script src="config/mastering.js?v=1.2.0-b3"></script>
+  <script src="icons.js?v=1.2.0-b3"></script>
+  <script src="model12.js?v=1.2.0-b3"></script>
+  <script src="loudness.js?v=1.2.0-b3"></script>
+  <script src="plugins/galactic.js?v=1.2.0-b3"></script>
+  <script src="plugins/chamber2.js?v=1.2.0-b3"></script>
+  <script src="plugins/tapedelay2.js?v=1.2.0-b3"></script>
+  <script src="plugins/pressure5.js?v=1.2.0-b3"></script>
+  <script src="plugins/totape6.js?v=1.2.0-b3"></script>
+  <script src="plugins/kbverb.js?v=1.2.0-b3"></script>
+  <script src="plugins/stonephaser.js?v=1.2.0-b3"></script>
+  <script src="plugins/smoothdelay.js?v=1.2.0-b3"></script>
+  <script src="plugins/greyhole.js?v=1.2.0-b3"></script>
+  <script src="plugins/temper.js?v=1.2.0-b3"></script>
+  <script src="plugins/thruzeroflanger.js?v=1.2.0-b3"></script>
+  <script src="plugins/stereofreqshifter.js?v=1.2.0-b3"></script>
+  <script src="plugins/baxandall2.js?v=1.2.0-b3"></script>
+  <script src="plugins/air3.js?v=1.2.0-b3"></script>
+  <script src="plugins/weight.js?v=1.2.0-b3"></script>
+  <script src="plugins/buttercomp2.js?v=1.2.0-b3"></script>
+  <script src="plugins/console7buss.js?v=1.2.0-b3"></script>
+  <script src="plugins/wider.js?v=1.2.0-b3"></script>
+  <script src="plugins/adclip8.js?v=1.2.0-b3"></script>
+  <script src="plugins/cliponly2.js?v=1.2.0-b3"></script>
+  <script src="plug.js?v=1.2.0-b3"></script>
+  <script src="fx.js?v=1.2.0-b3"></script>
+  <script src="master.js?v=1.2.0-b3"></script>
+  <script src="player.js?v=1.2.0-b3"></script>
+  <script src="cardio.js?v=1.2.0-b3"></script>
+  <script src="trackmap.js?v=1.2.0-b3"></script>
+  <script src="cover.js?v=1.2.0-b3"></script>
+  <script src="flac.js?v=1.2.0-b3"></script>
+  <script src="app.js?v=1.2.0-b3"></script>
 </body>
 </html>

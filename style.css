@@ -367,10 +367,10 @@ dialog h3 { margin: 0 0 12px; }
 .trk-arrow { font-size: 20px; padding-bottom: 8px; color: var(--muted); }
 
 /* clear tracks dialog */
-.clr-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 12px; margin-top: 12px; }
+.clr-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 12px; margin-top: 12px; }   /* 1–6, then the pairs 7/8, 9/10, 11/12: 3 × 3 */
 .clr-item { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; cursor: pointer; }
 .clr-item.empty { opacity: .45; cursor: default; }
-.clr-item small { color: var(--muted); font-size: 11px; }
+.clr-item small { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .clr-quick { margin-top: 10px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .clr-quick select { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 3px 6px; font: inherit; }
 .clr-quick .link-btn { font-size: 13px; }
@@ -452,7 +452,6 @@ dialog h3 { margin: 0 0 12px; }
 .imp-norm input { margin-top: 3px; }
 .imp-norm small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 .imp-info { margin-top: 10px; font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-height: 18px; }
-.clr-list { grid-template-columns: repeat(4, 1fr); }
 .song-actions { flex-wrap: nowrap; justify-content: flex-end; }
 .song-actions.compact { flex-wrap: wrap; }
 

@@ -332,7 +332,7 @@ async def main():
         await pg.select_option("#clrKeep", "7/8")
         await pg.click("#clrAll")
         ticked = await pg.evaluate("[...document.querySelectorAll('#clrList input:checked')].map(i => i.value)")
-        check(ticked == ["1", "2", "3", "11", "12"], f"'all except 7/8' ticks the used tracks: {ticked}")
+        check(ticked == ["1", "2", "3", "11/12"], f"'all except 7/8' ticks the used tracks: {ticked}")
         await pg.click("#clrOk")
         await pg.wait_for_function("app.state.card.songs.find(s => s.folder === 'tv').used === 2")
         now = {n: await pg.evaluate(HASHT, n) for n in range(1, 13)}
@@ -402,15 +402,18 @@ async def main():
         check(await tv_state() == orig, "undo content swap")
         await pg.evaluate("() => { FileSystemFileHandle.prototype.move = window.__origMove2; CardIO.noMove.clear(); }")
 
-        # clear per single track
+        # clear: tracks 1–6 one by one, the pairs 7/8, 9/10, 11/12 as one box each (3 × 3)
         await pg.click("#clearBtn")
         items = await pg.evaluate("[...document.querySelectorAll('#clrList input')].map(i => i.value + (i.disabled ? '-' : '+'))")
-        check(len(items) == 12 and items[10] == '11+' and items[3] == '4-', f"clear lists 12 single tracks: {items}")
-        await pg.check('#clrList input[value="12"]'); await pg.click("#clrOk")
-        await pg.wait_for_function("app.state.card.songs.find(s => s.folder === 'tv').tracks[11].empty === true")
+        check(items == ['1+', '2+', '3+', '4-', '5-', '6-', '7/8-', '9/10-', '11/12+'], f"clear lists 1–6 and the pairs as one box each: {items}")
+        cols = await pg.evaluate("getComputedStyle(document.getElementById('clrList')).gridTemplateColumns.split(' ').length")
+        tags = await pg.evaluate("document.querySelector('#clrList input[value=\"11/12\"]').parentElement.textContent.trim().replace(/\\s+/g, ' ')")
+        check(cols == 3 and tags == "11/12 main mix", f"a 3 × 3 grid; 11/12 labelled as the main mix ({cols} columns, {tags!r})")
+        await pg.check('#clrList input[value="1"]'); await pg.click("#clrOk")
+        await pg.wait_for_function("app.state.card.songs.find(s => s.folder === 'tv').tracks[0].empty === true")
         now = await tv_state()
-        check(now[12][0] < 6000 and now[11] == orig[11], "cleared only track 12")
-        await pg.click("#undoBtn"); await pg.wait_for_function("app.state.card.songs.find(s => s.folder === 'tv').tracks[11].empty === false")
+        check(now[1][0] < 6000 and now[2] == orig[2] and now[11] == orig[11], "cleared only track 1")
+        await pg.click("#undoBtn"); await pg.wait_for_function("app.state.card.songs.find(s => s.folder === 'tv').tracks[0].empty === false")
 
         # import: stereo 24-bit file → empty pair 9/10 (song is 16-bit → converted); 48 kHz refused; mono onto pair refused
         await pg.evaluate(r"""() => {
@@ -533,11 +536,11 @@ async def main():
         check(await tv_state() == orig, "undo also works with read-only track files")
         # same, in a browser that refuses moves (Brave)
         await pg.evaluate("""() => { window.__mv = FileSystemFileHandle.prototype.move; FileSystemFileHandle.prototype.move = function () { return Promise.reject(new DOMException('nope', 'NotSupportedError')); }; CardIO.noMove.clear(); }""")
-        await pg.click("#clearBtn"); await pg.check('#clrList input[value="11"]'); await pg.click("#clrOk")
-        await pg.wait_for_function("app.state.card.songs.find(s => s.folder === 'tv').tracks[10].empty === true")
+        await pg.click("#clearBtn"); await pg.check('#clrList input[value="11/12"]'); await pg.click("#clrOk")
+        await pg.wait_for_function("app.state.card.songs.find(s => s.folder === 'tv').tracks[10].empty === true && app.state.card.songs.find(s => s.folder === 'tv').tracks[11].empty === true")
         now = await tv_state()
-        check(now[11][0] < 6000 and now[12] == orig[12], "read-only file + no moves: clear still works")
-        await pg.click("#undoBtn"); await pg.wait_for_function("app.state.card.songs.find(s => s.folder === 'tv').tracks[10].empty === false")
+        check(now[11][0] < 6000 and now[12][0] < 6000 and now[1] == orig[1], "read-only file + no moves: clear still works")
+        await pg.click("#undoBtn"); await pg.wait_for_function("app.state.card.songs.find(s => s.folder === 'tv').tracks[10].empty === false && app.state.card.songs.find(s => s.folder === 'tv').tracks[11].empty === false")
         check(await tv_state() == orig, "…and undo")
         # rename refused without a reason (like the error in Chrome): swap falls back to swapping contents
         await pg.evaluate("""() => { FileSystemFileHandle.prototype.move = function () { return Promise.reject(new DOMException('', 'InvalidModificationError')); }; CardIO.noMove.clear(); window.__allowRO = true; }""")

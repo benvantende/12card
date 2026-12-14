@@ -1209,11 +1209,12 @@
   const cdlgClear = $('clearDlg');
   function openClearDialog() {
     const s = state.selected;
-    $('clrList').innerHTML = window.CardIO.CHANNELS.filter((c) => c.tracks.length === 1).map((c) => {
-      const n = c.tracks[0];
-      const used = s.tracks[n - 1] && !s.tracks[n - 1].empty;
-      const tag = n >= 11 ? 'mix rec' : n >= 7 ? `pair ${n % 2 ? `${n}/${n + 1}` : `${n - 1}/${n}`}` : '';
-      return `<label class="clr-item${used ? '' : ' empty'}"><input type="checkbox" value="${c.id}" ${used ? '' : 'disabled'}> ${c.id}${used ? (tag ? ` <small>${tag}</small>` : '') : ' <small>empty</small>'}</label>`;
+    // tracks 1–6 one by one, the stereo pairs 7/8, 9/10 and 11/12 as one box each (3 × 3)
+    $('clrList').innerHTML = window.CardIO.CHANNELS.filter((c) => c.tracks[0] <= 6 ? c.tracks.length === 1 : c.tracks.length === 2).map((c) => {
+      const used = c.tracks.some((n) => s.tracks[n - 1] && !s.tracks[n - 1].empty);
+      const tag = c.id === '11/12' ? 'main mix' : c.tracks.length === 2 ? 'stereo' : '';
+      const tip = c.id === '11/12' ? ' title="Tracks 11 and 12: the recorded main mix"' : c.tracks.length === 2 ? ` title="Tracks ${c.tracks.join(' and ')}: a stereo pair, cleared together"` : '';
+      return `<label class="clr-item${used ? '' : ' empty'}"${tip}><input type="checkbox" value="${c.id}" ${used ? '' : 'disabled'}> ${c.id}${used ? (tag ? ` <small>${tag}</small>` : '') : ' <small>empty</small>'}</label>`;
     }).join('');
     $('clrBackupRow').hidden = backupConfirmed;
     $('clrBackupCheck').checked = backupConfirmed;
@@ -1227,15 +1228,15 @@
     const mb = ids.flatMap((id) => window.CardIO.CHANNELS.find((c) => c.id === id).tracks)
       .reduce((a, n) => a + (s.tracks[n - 1] ? s.tracks[n - 1].size : 0), 0) / 1048576;
     $('clrNotes').innerHTML = ids.length
-      ? `<li>Track ${ids.join(', ')} will be emptied, like TRACK CLEAR on the Model 12.</li><li>The old audio (${mb.toFixed(0)} MB) is kept until you close the app, so ↶ can put it back.</li>`
+      ? `<li>${ids.length > 1 || ids[0].includes('/') ? 'Tracks' : 'Track'} ${ids.length > 1 ? ids.slice(0, -1).join(', ') + ' and ' + ids[ids.length - 1] : ids[0]} will be emptied, like TRACK CLEAR on the Model 12.</li><li>The old audio (${mb.toFixed(0)} MB) is kept until you close the app, so ↶ can put it back.</li>`
       : '<li>Tick the tracks to empty.</li>';
     $('clrOk').disabled = !ids.length || !$('clrBackupCheck').checked;
   }
   $('clrList').addEventListener('change', validateClear);
   $('clrBackupCheck').addEventListener('change', validateClear);
   $('clrAll').addEventListener('click', () => {
-    const keepIds = $('clrKeep').value ? window.CardIO.CHANNELS.find((c) => c.id === $('clrKeep').value).tracks.map(String) : [];
-    $('clrList').querySelectorAll('input:not(:disabled)').forEach((i) => { i.checked = !keepIds.includes(i.value); });
+    const keep = $('clrKeep').value;
+    $('clrList').querySelectorAll('input:not(:disabled)').forEach((i) => { i.checked = i.value !== keep; });
     validateClear();
   });
   $('clrCancel').addEventListener('click', () => cdlgClear.close());
@@ -1584,6 +1585,7 @@
     xdlg.querySelector('input[name="expSrc"][value="rec"]').disabled = !recOk;
     xdlg.querySelector(`input[name="expSrc"][value="${recOk ? 'rec' : 'app'}"]`).checked = true;
     xdlg.querySelector(`input[name="expTo"][value="${canCard ? 'card' : 'download'}"]`).checked = true;
+    $('expHandoff').checked = false; // For 80smaster: off unless ticked for this export
     syncExpSrc();
     const m = metaOf(s.folder);
     $('expMeta_title').value = m.title || s.name;
@@ -1677,17 +1679,20 @@
       const heard = s.tracks.slice(0, 10).some((t) => t && !t.empty);
       if (!heard) err = 'Tracks 1–10 are empty: there is nothing to mix.';
       $('expFiles').textContent = downloadName(s.folder);
-      $('expFileNote').textContent = ' · FLAC, 24-bit · made with the console settings and effect you hear now';
+      $('expFileNote').textContent = $('expHandoff').checked
+        ? ' · FLAC, 24-bit · console settings and effect you hear now, without the Limit slot and LOUDNESS (for 80smaster)'
+        : ' · FLAC, 24-bit · made with the console settings and effect you hear now';
     } else {
       err = xstate.error;
       $('expFiles').textContent = download ? downloadName(s.folder) : xstate.files.map((f) => f.name).join(', ');
       $('expFileNote').textContent = download ? ` · FLAC, ${s.bitsPerSample}-bit, the exact samples of 11/12` : '';
     }
+    $('expHandoffRow').hidden = !app; // For 80smaster: only for My mix (always a download)
     $('expErrors').innerHTML = err ? `<li>${esc(err)}</li>` : '';
     $('expOk').disabled = !!err;
     if (xdlg.open) syncExpMeta();
   }
-  xdlg.addEventListener('change', (e) => { if (e.target.name === 'expSrc') syncExpSrc(); });
+  xdlg.addEventListener('change', (e) => { if (e.target.name === 'expSrc' || e.target.id === 'expHandoff') syncExpSrc(); });
 
   /** A small question with buttons; resolves with the chosen value (or null when closed). */
   function choose(title, msg, buttons) {
@@ -1703,16 +1708,20 @@
   const dbfs = (x) => (x > 0 ? 20 * Math.log10(x) : -Infinity);
   const fmtDb = (v) => (v === -Infinity ? '−∞' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}`);
 
-  /** Render the console mix and download it (never written to the card). */
-  async function exportAppMix(folder, tags) {
+  /**
+   * Render the console mix and download it (never written to the card).
+   * handoff (For 80smaster): this render only leaves out the Limit slot and skips LOUDNESS, so 80smaster
+   * does the final limiting; the song's saved mix and the live preview don't change. The clip check still runs.
+   */
+  async function exportAppMix(folder, tags, handoff = false) {
     const s = xstate.song;
     showBusy('Mixing…');
     let r;
     try {
-      r = await player.renderMix((f, what) => showBusy(`${what}… ${Math.round(100 * f)}%`));
+      r = await player.renderMix((f, what) => showBusy(`${what}… ${Math.round(100 * f)}%`), handoff ? { skipSlots: ['limit'] } : {});
     } catch (err) { hideBusy(); alertBox('Mixing failed', err.message || String(err)); return; }
-    let gain = 1, loudNote = '';
-    const target = player.mastering.loudness;
+    let gain = 1, loudNote = handoff ? ' · for 80smaster: no Limit slot, no LOUDNESS' : '';
+    const target = handoff ? null : player.mastering.loudness;
     if (target != null) {
       // loudness normalisation (MASTERING → LOUDNESS): gain to the target, a look-ahead limiter keeps the peaks at the ceiling
       showBusy('Setting the loudness…');
@@ -1826,7 +1835,7 @@
           }
         } catch (e) { toast('The cover image could not be read; exporting without it.'); }
       }
-      if (src === 'app') { await exportAppMix(folder, tags); return; }
+      if (src === 'app') { await exportAppMix(folder, tags, $('expHandoff').checked); return; }
       showBusy('Making the FLAC file…');
       try {
         const m = await mainMixInts(state.selected);

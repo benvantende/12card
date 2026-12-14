@@ -112,12 +112,14 @@
     }
 
     /** The mixer on any audio context (live, or offline for rendering a mix). Meters only for the live one. */
-    _graphOn(ctx, destination, meters) {
+    _graphOn(ctx, destination, meters, skipSlots = []) {
       const g = { strips: {} };
       g.master = ctx.createGain();
       // main fader → mastering → out (the meters and the clip warning read after the mastering)
       g.mastering = new root.Master.Mastering(ctx);
-      g.mastering.set(meters && this.bare ? [] : this._masterStack(), this.mastering.amount, true); // live Main mix and mixdowns: no mastering
+      // skipSlots: slots left out of this graph only (e.g. 'limit' for a render handed to 80smaster); the saved stack stays as it is
+      const stack = meters && this.bare ? [] : this._masterStack().filter((s) => !skipSlots.includes(s.slot));
+      g.mastering.set(stack, this.mastering.amount, true); // live Main mix and mixdowns: no mastering
       g.master.connect(g.mastering.input);
       g.mastering.output.connect(destination);
       if (meters) {
@@ -348,16 +350,18 @@
     /**
      * Render tracks 1–10 (and 11/12 if that strip is heard) through the mixer and effect, as stereo floats.
      * Returns { left, right, sampleRate, peak }. A short lead-in lets every setting settle; it is cut off.
+     * opts.skipSlots: mastering slots to leave out of this render only (the saved and live stack don't change).
      */
-    async renderMix(onProgress = () => {}) {
+    async renderMix(onProgress = () => {}, opts = {}) {
+      const skipSlots = opts.skipSlots || [];
       if (!this.song || !this.totalFrames) throw new Error('No song loaded.');
       const sr = this.sampleRate, PRE = Math.round(0.25 * sr);
       const ringing = this.fxs.some((f, n) => !f.mute && f.ret > 0 && STRIPS.some((s) => this._audible(s.id) && this.settings[s.id][SEND_KEYS[n]] > 0));
-      const roomy = this._masterStack().some((s) => s.slot === 'space');
+      const roomy = this._masterStack().some((s) => s.slot === 'space' && !skipSlots.includes(s.slot));
       const tail = ringing ? Math.round(6 * sr) : roomy ? Math.round(3 * sr) : Math.round(0.1 * sr);
       const length = PRE + this.totalFrames + tail;
       const ctx = new OfflineAudioContext(2, length, sr);
-      const { nodes, fxe } = this._graphOn(ctx, ctx.destination, false);
+      const { nodes, fxe } = this._graphOn(ctx, ctx.destination, false, skipSlots);
       this._applyAll(nodes, ctx);
       fxe.forEach((e, n) => e.apply(this.fxs[n]));
       await Promise.all(fxe.map((e) => e.ready()).concat(nodes.mastering.ready())); // plugins load asynchronously

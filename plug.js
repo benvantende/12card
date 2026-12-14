@@ -34,8 +34,8 @@
 
   /** A Faust module: one instance for a stereo effect, two (left, right) for a mono one. */
   class Faust {
-    constructor(wasm, o) {
-      const mod = new WebAssembly.Module(wasm);
+    constructor(mod, o) {
+      this._z = new Float32Array(128);
       this.q = o.params; this.ins = o.inputs; this.outs = o.outputs;
       this.inst = Array.from({ length: o.inputs === 1 ? 2 : 1 }, () => {
         const x = new WebAssembly.Instance(mod, { env: ENV }).exports;
@@ -56,12 +56,11 @@
     }
     set(values) { for (const it of this.inst) values.forEach((t, i) => it.x.setParamValue(0, this.q[i].index, faustValue(this.q[i], t))); }
     run(l, r, n, L, R) {
-      if (this.inst.some((it) => it.x.memory.buffer !== it.mem)) this.bind();
-      if (this.inst.length === 2) {
-        [[l, L], [r, R]].forEach(([src, dst], k) => {
-          const it = this.inst[k]; it.buf[0].set(src ? src : this.zero(n)); it.x.compute(0, n, it.ins, it.outs);
-          dst.set(it.buf[2].subarray(0, n));
-        });
+      const inst = this.inst;
+      if (inst[0].x.memory.buffer !== inst[0].mem || (inst.length === 2 && inst[1].x.memory.buffer !== inst[1].mem)) this.bind();
+      if (inst.length === 2) {
+        this.mono(inst[0], l, L, n);
+        this.mono(inst[1], r, R, n);
       } else {
         const it = this.inst[0];
         it.buf[0].set(l ? l : this.zero(n)); it.buf[1].set(r ? r : this.zero(n));
@@ -69,18 +68,23 @@
         L.set(it.buf[2].subarray(0, n)); R.set((this.outs > 1 ? it.buf[3] : it.buf[2]).subarray(0, n));
       }
     }
-    zero(n) { return (this._z = this._z || new Float32Array(128)).subarray(0, n); }
+    mono(it, src, dst, n) {
+      it.buf[0].set(src ? src : this.zero(n)); it.x.compute(0, n, it.ins, it.outs);
+      dst.set(it.buf[2].subarray(0, n));
+    }
+    zero(n) { return n === 128 ? this._z : this._z.subarray(0, n); }
   }
 
   class Plug12 extends AudioWorkletProcessor {
     constructor(options) {
       super();
       const o = options.processorOptions;
+      const mod = o.mod || new WebAssembly.Module(o.wasm); // compiled on the main thread; raw bytes only as a fallback
       if (o.faust) {
-        this.f = new Faust(o.wasm, o.faust);
+        this.f = new Faust(mod, o.faust);
         this.f.set(o.values);
       } else {
-        this.x = new WebAssembly.Instance(new WebAssembly.Module(o.wasm), { math: MATH }).exports;
+        this.x = new WebAssembly.Instance(mod, { math: MATH }).exports;
         this.x.create(sampleRate);
         o.values.forEach((v, i) => this.x.setParam(i, v));
         this.bind();
@@ -115,6 +119,7 @@
   let workletUrl = null;
   const loaded = new WeakMap(); // AudioContext → Promise of the worklet module being added
   const bytes = {};             // plugin id → its WebAssembly as an ArrayBuffer
+  const compiled = {};          // plugin id → Promise of its compiled WebAssembly.Module
   const meta = {};              // plugin id → a main-thread instance, for parameter display texts
 
   const list = () => Object.values(root.PLUG12 || {});
@@ -127,6 +132,15 @@
       bytes[id] = a.buffer;
     }
     return bytes[id];
+  }
+
+  /** The plugin's WebAssembly, compiled once on the main thread (never on the audio thread). */
+  function moduleOf(id) {
+    if (!compiled[id]) {
+      compiled[id] = WebAssembly.compile(wasmOf(id));
+      compiled[id].catch(() => { delete compiled[id]; });
+    }
+    return compiled[id];
   }
 
   function addWorklet(ctx) {
@@ -154,12 +168,12 @@
     const p = get(id);
     const input = ctx.createGain(), output = ctx.createGain();
     let node = null, values = valuesOf(id, null), dead = false;
-    const ready = addWorklet(ctx).then(() => {
+    const ready = Promise.all([addWorklet(ctx), moduleOf(id)]).then(([, mod]) => {
       if (dead) return;
       node = new AudioWorkletNode(ctx, 'plug12', {
         numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
         channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'speakers',
-        processorOptions: { wasm: wasmOf(id).slice(0), values,
+        processorOptions: { mod, values,
           faust: p.engine === 'faust' ? Object.assign({ params: p.params.map((q) => q.faust) }, p.faust) : null },
       });
       input.connect(node).connect(output);
@@ -184,7 +198,8 @@
     const MATH = {};
     for (const k of Object.getOwnPropertyNames(Math)) if (typeof Math[k] === 'function') MATH[k] = Math[k];
     MATH.fmod = (a, b) => a % b;
-    const { instance } = await WebAssembly.instantiate(wasmOf(id), { math: MATH });
+    const mod = await moduleOf(id);
+    const instance = await WebAssembly.instantiate(mod, { math: MATH });
     instance.exports.create(44100);
     meta[id] = instance.exports;
     return meta[id];

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Export, For 80smaster:** a new box for My mix downloads (off by default) leaves out the Limit slot and the LOUDNESS step for that one download, so 80smaster does the final limiting. The saved mix and the live preview don't change; the clip check still runs.
+- **Clear:** one box per stereo pair (7/8, 9/10 and 11/12, the main mix) instead of one per track, in a 3 × 3 grid. The labels no longer wrap onto two lines.
+
 ## 1.2.0 (2026-12-12)
 
 - **Groups:** strips in group A, B or C mute and solo together; Alt-click works on one strip only. Name a group on the Multitrack bar. Click the light under a strip's number to set it.
