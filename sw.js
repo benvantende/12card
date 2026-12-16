@@ -7,7 +7,7 @@
  * VERSION must match the ?v= in index.html (tests/pwa_test.py checks this).
  * A new VERSION = a new cache; the app then offers "Update".
  */
-const VERSION = '1.2.0-b3'; // test builds between releases add -bN, so browsers and the installed app fetch the new files
+const VERSION = '1.2.0-b5'; // test builds between releases add -bN, so browsers and the installed app fetch the new files
 const CACHE = 'tmm-' + VERSION;
 const V = '?v=' + VERSION;
 const ASSETS = [
