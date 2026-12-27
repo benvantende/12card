@@ -64,6 +64,16 @@ async def main():
         check(o1[0] == 67.5 and not o1[1] and i1[0] == 27 and i1[1] and o1[2] > i1[2] and o1[3] > i1[3] > 0 and z[0] == 0 and z[3] == 0 and z[4] == 1,
               f"Treble and Bass have a ring each, right for more and left for less, only the tiny line at zero ({o1}, {i1}, {z})")
         check(txt == "Treble 12.0 Bass -4.8" and dials in ([[False, 67, False], [True, 27, True]], [[False, 68, False], [True, 27, True]]), f"the dials in the card fill like the rings ({txt}, {dials})")
+        # the mouse wheel on the rings: outer = Treble, inner = Bass; next to the ring and on a slot that is off nothing changes
+        n = await pg.locator('.ms-node[data-slot="tone"] svg').bounding_box(); cx, cy = n["x"] + n["width"] / 2, n["y"] + n["height"] / 2
+        stack = "(s) => JSON.stringify(app.player.mastering.stack[s])"; tone = "[app.player.mastering.stack.tone.values.Treble, app.player.mastering.stack.tone.values.Bass].map((v) => +v.toFixed(3))"
+        aim = "[...document.querySelectorAll('.mc-dial.aim')].map((g) => g.closest('.ms-node').dataset.slot + g.classList[1]).join()"
+        await pg.mouse.move(cx + 21, cy); await pg.mouse.wheel(0, -100); await pg.mouse.wheel(0, -100); await pg.wait_for_timeout(80); w1, a1 = await pg.evaluate(tone), await pg.evaluate(aim)
+        await pg.mouse.move(cx + 13, cy); await pg.keyboard.down("Shift"); await pg.mouse.wheel(0, 100); await pg.keyboard.up("Shift"); await pg.wait_for_timeout(80); w2, a2 = await pg.evaluate(tone), await pg.evaluate(aim)
+        await pg.mouse.move(cx + 45, cy); await pg.mouse.wheel(0, -100); await pg.wait_for_timeout(80); w3, a3 = await pg.evaluate(tone), await pg.evaluate(aim)
+        n = await pg.locator('.ms-node[data-slot="space"] svg').bounding_box(); s0 = await pg.evaluate(stack, "space")
+        await pg.mouse.move(n["x"] + n["width"] / 2, cy); await pg.mouse.wheel(0, -100); await pg.wait_for_timeout(80)
+        check(w1 == [0.52, 0.5] and w2 == [0.52, 0.45] and w3 == w2 and [a1, a2, a3] == ["tonemc-d0", "tonemc-d1", ""] and await pg.evaluate(stack, "space") == s0, f"the mouse wheel turns the ring under the pointer ({w1}, {w2}, {w3}, {a1}, {a2})")
         await pg.evaluate(put, ["glue", "ButterComp2", {"Compress": 0.4, "Dry/Wet": 0.5}]); g = await pg.evaluate(DIAL, ["glue", 0]); br = (await pg.evaluate(CH))[2][3]
         await pg.evaluate(put, ["colour", "Console7Buss", {"Master": 0.9}]); cb = await pg.evaluate(DIAL, ["colour", 0])
         check(g[0] == 108 and not g[1] and br == 0.5 and cb[0] == 27 and cb[1], f"Compress fills from the lower left, Dry/Wet sets the brightness, Console7Buss counts from full ({g}, {br}, {cb})")
@@ -176,6 +186,17 @@ async def main():
             await pg.screenshot(path=f"/tmp/keys{len(tips)}.png")
         check(all(t[0] and t[2] > 17 * t[1].count("\n") for t in tips) and "Esc: close" in tips[0][1] and "Ctrl+S" in tips[1][1]
               and await pg.locator(".ms-bar .bar-name svg").count() == 1, f"MASTERING has an icon; the tooltips list the keys ({[t[1].count(chr(10)) + 1 for t in tips]} lines)")
+        # moving inside a name with a tooltip (icon to text), out to the bar around it and back, a click: never the browser's own tooltip
+        native = "(() => { let x = document.querySelector('.bar-name:hover, .ip-bar:hover'); const t = []; for (; x; x = x.parentElement) if (x.title) t.push(x.title.slice(0, 20)); return [t, document.querySelector('.tip').classList.contains('show'), document.querySelector('.tip').innerText.slice(0, 17)]; })()"
+        steps = []
+        for sel, act in [(".ip-bar .bar-name svg", ""), (".ip-bar .bar-name b", ""), (".ip-bar .ip-sum", ""), (".ip-bar .bar-name b", ""), (".ip-bar .bar-name svg", "click"), (".ip-bar .bar-name b", "click")]:
+            await pg.hover(sel)
+            if act: await pg.mouse.down(); await pg.mouse.up()
+            await pg.wait_for_timeout(450); steps.append(await pg.evaluate(native))
+        await pg.mouse.move(2, 2); await pg.wait_for_timeout(100)
+        back = await pg.evaluate("[document.querySelector('.ip-bar').title, document.querySelector('.ip-bar .bar-name').title.slice(0, 17), document.querySelector('.tip').classList.contains('show')]")
+        check(all(not s[0] for s in steps) and [s[2] for s in steps[:4]] == ["Keys for the song"] * 2 + ["Show all details "] + ["Keys for the song"] and all(s[1] for s in steps[:4]) and back == ["Show all details and edit the song info", "Keys for the song", False],
+              f"a tooltip inside another: ours, never the browser's own ({steps}, {back})")
         # the song info folds out over the stack; Esc closes the one on top first
         await pg.click(".ip-bar"); await pg.wait_for_timeout(350)
         top = await pg.evaluate("""() => { const a = document.querySelector('.ip-body').getBoundingClientRect(), s = document.getElementById('mstStack').getBoundingClientRect();

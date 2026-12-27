@@ -2598,7 +2598,7 @@
       });
       el.lastElementChild.innerHTML = !st.on ? 'off' : dials.length ? dials.map((d) => `<i>${esc(pl.params[d.i].show || d.name)} </i>${esc(ringText(pl, d, dials.length > 1, false))}`).join(' ') : esc(pl.name);
       const rings = !st.on ? ', off: the sound goes around it' : dials.length > 1 ? `\nOuter ring, blue: ${ringText(pl, dials[0])}\nInner ring, ice: ${ringText(pl, dials[1])}` : dials.length ? `\nThe ring: ${ringText(pl, dials[0])}` : '';
-      el.title = `${sl.name}: ${pl.name}${rings}${open ? '' : '\nClick to open its card (Ctrl/Shift-click keeps others open)'}\nArrow keys: left and right to the other cards, up = on, down = off`;
+      el.title = `${sl.name}: ${pl.name}${rings}${open ? '' : '\nClick to open its card (Ctrl/Shift-click keeps others open)'}${st.on && dials.length ? '\nMouse wheel on the ring: turn it (Shift: bigger steps)' : ''}\nArrow keys: left and right to the other cards, up = on, down = off`;
       const card = $('msCards').querySelector(`.ms-card[data-slot="${sl.id}"]`);
       if (card) { card.style.setProperty('--much', heard.toFixed(3)); card.style.setProperty('--does', does.toFixed(3)); }
     }
@@ -2608,6 +2608,22 @@
     ms.cards.add(id); renderStack();
   }
   $('msChain').addEventListener('click', (e) => { const el = e.target.closest('.ms-node'); if (el) { openSlotCard(el.dataset.slot, e); if (e.detail) holdKeys(); } });
+  // The mouse wheel turns the ring under the pointer, with the same steps as its dial in the card. That ring lights up.
+  function ringAt(e) {
+    const el = e.target.closest('.ms-node.on'); if (!el) return null;
+    const r = el.querySelector('svg').getBoundingClientRect(), far = Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
+    const { pl, dials } = slotRings(slotCfg(el.dataset.slot)), k = dials.length > 1 && far < 17 ? 1 : 0; // inside the outer ring: the inner one
+    return far <= 28 && dials[k] ? { el, k, d: dials[k], pl } : null;
+  }
+  const aimRing = (at) => $('msChain').querySelectorAll('.mc-dial').forEach((g) => g.classList.toggle('aim', !!at && g === at.el.querySelector('.mc-d' + at.k)));
+  $('msChain').addEventListener('pointermove', (e) => aimRing(ringAt(e)));
+  $('msChain').addEventListener('pointerleave', () => aimRing(null));
+  $('msChain').addEventListener('wheel', (e) => {
+    const at = ringAt(e), d = e.deltaY || e.deltaX; if (!at || !d || e.ctrlKey) return;
+    e.preventDefault();
+    stackKnobSet(at.el, at.d.i, at.d.v + (d < 0 ? 1 : -1) * (e.shiftKey ? 0.05 : 0.01));
+    aimRing(at);
+  }, { passive: false });
   /** The stack itself has the keyboard, not one of its buttons: then the arrows work and Space keeps playing and pausing. */
   const holdKeys = () => $('mstStack').focus({ preventScroll: true });
   function openStack() {
@@ -3128,12 +3144,29 @@
     const tip = Object.assign(document.createElement('div'), { className: 'tip' });
     tip.setAttribute('role', 'tooltip');
     document.body.append(tip);
+    // While the pointer (or the keyboard) is on an element, its title and those of the elements around it are kept here,
+    // so the browser never shows its own tooltip next to ours, also not for a title inside another one.
+    const kept = new Map(), OPT = { attributes: true, attributeFilter: ['title'] };
     let cur = null, held = '', timer = 0;
-    const watch = new MutationObserver(() => { // the title changed while the tip is up (e.g. the Save button): follow it
-      if (!cur || !cur.hasAttribute('title')) return;
-      held = cur.getAttribute('title'); cur.removeAttribute('title');
-      if (held) { tip.textContent = held; place(); } else hide();
+    const watch = new MutationObserver((list) => { // a title changed meanwhile (e.g. the Save button): follow it
+      for (const el of new Set(list.map((x) => x.target))) {
+        if (!kept.has(el) || !el.hasAttribute('title')) continue;
+        const t = el.getAttribute('title');
+        kept.set(el, t); el.removeAttribute('title');
+        if (el !== cur) continue;
+        held = t;
+        if (held) { tip.textContent = held; place(); } else hide();
+      }
     });
+    /** Keep the titles from el outwards (null: none); the ones that are no longer needed go back. Returns the nearest element with a title. */
+    function keep(el) {
+      const now = [];
+      for (let x = el; x && x.nodeType === 1; x = x.parentElement) if (kept.has(x) || x.hasAttribute('title')) now.push(x);
+      watch.disconnect();
+      for (const [x, t] of [...kept]) if (!now.includes(x)) { kept.delete(x); if (!x.hasAttribute('title')) x.setAttribute('title', t); }
+      for (const x of now) { if (x.hasAttribute('title')) { kept.set(x, x.getAttribute('title')); x.removeAttribute('title'); } watch.observe(x, OPT); }
+      return now.find((x) => kept.get(x)) || null;
+    }
     function place() {
       if (!cur || !cur.isConnected) return hide();
       tip.classList.toggle('wide', held.length > 40);
@@ -3141,29 +3174,29 @@
       tip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
       tip.style.top = `${r.bottom + 9 + h < innerHeight - 4 ? r.bottom + 9 : Math.max(4, r.top - 9 - h)}px`;
     }
-    function hide() {
-      clearTimeout(timer); tip.classList.remove('show'); watch.disconnect();
-      if (cur && held && !cur.hasAttribute('title')) cur.setAttribute('title', held); // give the title back
-      cur = null; held = '';
-    }
+    function hide() { clearTimeout(timer); tip.classList.remove('show'); cur = null; held = ''; }
     function show(el) {
       if (el === cur) return;
       hide();
-      const t = el.getAttribute('title');
-      if (!t) return;
-      cur = el; held = t; el.removeAttribute('title'); // no native tooltip next to ours
+      cur = el; held = kept.get(el);
       const host = el.closest('dialog[open]') || document.body; // modal dialogs sit in the top layer: the tip goes in with them
       if (tip.parentNode !== host) host.append(tip);
-      watch.observe(el, { attributes: true, attributeFilter: ['title'] });
       timer = setTimeout(() => { if (cur !== el || el.disabled) return; tip.textContent = held; tip.style.left = '0px'; tip.style.top = '0px'; place(); tip.classList.add('show'); }, 250);
     }
+    let over = null; // the element with a title under the pointer
     document.addEventListener('pointerover', (e) => {
-      const el = e.target.closest && e.target.closest('[title]');
-      if (el) show(el); else if (cur && !cur.contains(e.target)) hide();
+      const el = keep(e.target);
+      if (el === over) return; // still on the same one (also after a click hid its tip)
+      over = el;
+      if (el) show(el); else hide();
     });
-    document.addEventListener('pointerout', (e) => { if (cur && (!e.relatedTarget || !cur.contains(e.relatedTarget))) hide(); });
-    document.addEventListener('focusin', (e) => { const el = e.target.closest && e.target.closest('[title]'); if (el && el.matches(':focus-visible')) show(el); });
-    document.addEventListener('focusout', () => hide());
+    document.addEventListener('pointerout', (e) => { if (!e.relatedTarget) { over = null; keep(null); hide(); } }); // out of the window
+    document.addEventListener('focusin', (e) => {
+      if (!e.target.closest || !e.target.matches(':focus-visible') || (over && e.target.contains(over))) return; // the pointer is on something in it: that one stays
+      const el = e.target.closest('[title]') || (kept.has(e.target) ? e.target : null);
+      if (el && el === e.target) { keep(el); show(el); }
+    });
+    document.addEventListener('focusout', () => { if (cur && cur !== over) { hide(); keep(over); } });
     for (const ev of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(ev, () => { if (cur) hide(); }, { capture: true, passive: true });
     window.addEventListener('scroll', () => { if (cur) hide(); }, { capture: true, passive: true });
   }

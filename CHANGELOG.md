@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Mastering chain:** the mouse wheel turns the ring under the pointer, without opening its card (Shift: bigger steps). Where a slot has two rings, the one that will turn lights up.
+- **Tooltips:** pointing at Song info no longer shows the browser's own tooltip next to 12card's.
 - **Mastering chain, rings that follow the dials:** each ring starts, turns and ends like the dial in its card. Tone (Treble and Bass, or Air and Gnd) and Width (Width and Center) have two rings, in the colours of their dials. A tiny line marks zero, and a dot gets clearer the further the dial is from it. The brightness is how much you hear: Dry/Wet × AMOUNT. The dials fill from their zero too.
 - **Keys at a glance:** point at the name **Song info** or **MASTERING** for the keys that work there. MASTERING has an icon, like the other bars.
 - **Song info** folds out over the mastering stack instead of behind it; Esc closes the song info first, then the stack.
