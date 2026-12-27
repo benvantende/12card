@@ -185,7 +185,7 @@ Switching to another song with unsaved changes asks whether to save them; closin
 
 **Mixer:** 11/12 has its own strip (blue label), greyed out: it holds the recorded mix of 1–10, so it is shown (to see what Swap would move) but not mixed. Play it with **Main mix**.
 
-Keyboard: space = play/pause. Knobs: drag up/down (hold shift for fine control), scroll wheel, or arrow keys. Faders: drag, or use the mouse wheel (hold shift for bigger steps). The FX 1, FX 2 and Mastering sliders work with the mouse wheel too (1 % a step, shift for 5 %; stepped settings such as delay note values jump to the next one). Double-click a knob or fader to reset it; faders go back to 0 dB. The 0 dB mark lights up when a fader reaches it, and a fader snaps to 0 dB while you drag past it.
+Keyboard: space = play/pause. Knobs: drag up/down (hold shift for fine control), scroll wheel, or arrow keys. Faders: drag, or use the mouse wheel (hold shift for bigger steps). The FX 1, FX 2 and Mastering sliders work with the mouse wheel too (1 % a step, shift for 5 %; stepped settings such as delay note values jump to the next one). In the mastering stack ←/→ (or `[` `]`) go to the previous/next card and ↑/↓ switch it on/off, to hear quickly what it does. Double-click a knob or fader to reset it; faders go back to 0 dB. The 0 dB mark lights up when a fader reaches it, and a fader snaps to 0 dB while you drag past it.
 
 A "Read-only" badge appears next to the version only when nothing can be changed (Firefox, Safari, Brave without the flag). After opening a card, a tip suggests running **Check card** once; "Don't show again" hides it for good.
 

@@ -232,7 +232,7 @@
 
     _build(list, key) {
       this.key = key;
-      const fx = list.map((s) => { const e = root.Plug.effect(this.ctx, s.module); e.setValues(s.values); return e; });
+      const fx = list.map((s) => { const e = root.Plug.effect(this.ctx, s.module); e.setValues(s.values); e.onfail = () => { try { e.input.connect(e.output); } catch (err) { /* already gone */ } }; return e; }); // one that fails is passed by
       this.cur = fx;
       const swap = () => {
         if (this.cur !== fx) { fx.forEach((e) => e.dispose()); return; } // a newer chain came along meanwhile
@@ -246,6 +246,11 @@
       };
       this.pending = Promise.all(fx.map((e) => e.ready)).then(swap, (err) => { console.error('12card mastering', err); swap(); });
     }
+
+    /** The plugins in the chain that couldn't start. */
+    failed() { return this.live.filter((e) => e.failed).map((e) => e.plug); }
+    /** After an offline render: let go of the plugins. */
+    dispose() { new Set([...this.live, ...this.cur]).forEach((e) => e.dispose()); this.live = this.cur = []; }
 
     /** Settles when the latest chain is wired in (an offline render waits for this). */
     ready() { return this.pending; }

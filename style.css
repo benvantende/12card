@@ -474,8 +474,9 @@ dialog h3 { margin: 0 0 12px; }
 .ip-bar { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px 0 12px; font-size: 13px; color: var(--muted); white-space: nowrap; cursor: pointer; user-select: none; border-radius: 8px; }
 .ip-bar:hover { background: var(--panel-2); }
 .ip-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.ip-bar > .ic { width: 16px; height: 16px; color: var(--accent); flex: none; }
-.ip-bar > b { color: var(--text); font-weight: 600; letter-spacing: .3px; }
+.bar-name { display: inline-flex; align-items: center; gap: 10px; flex: none; }
+.bar-name .ic { display: block; width: 16px; height: 16px; color: var(--accent); flex: none; }
+.ip-bar .bar-name b { color: var(--text); font-weight: 600; letter-spacing: .3px; }
 .ip-sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ip-sum b { color: var(--text); font-weight: 500; }
 .ip-sum i { font-style: normal; margin: 0 8px; opacity: .5; }
@@ -742,14 +743,17 @@ dialog h3 { margin: 0 0 12px; }
 .mst-open svg { width: 15px; height: 15px; }
 .mst-open:hover { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
 .mst-open.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel-2)); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
-.mst-stack { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; background: var(--bg, #15171a); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: 10px; overflow: hidden; }
+/* under .desk-top (5): the song info folds out over it, as over the console */
+.mst-stack { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; background: var(--bg, #15171a); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: 10px; overflow: hidden; }
+.mst-stack:focus { outline: none; }
 .mst-stack[hidden] { display: none; }
-.ms-bar { display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 7%, var(--panel)); font-size: 12px; }
+.ms-bar { display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 7%, var(--panel)); font-size: 12px; }
 .ms-bar b { color: var(--accent); letter-spacing: 1px; font-size: 12px; }
 .ms-preset { color: var(--text); font-weight: 600; }
-/* the chain: through a ring where a slot is on (filled and brighter by --much, 0…1), around it where it is off; the open card's name glows */
-.ms-chain { flex: none; display: flex; padding: 8px 10px 0; background: color-mix(in srgb, var(--panel) 50%, var(--bg)); border-bottom: 1px solid var(--line); }
-.ms-node { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 0 9px; border: 0; border-radius: 8px 8px 0 0; background: none; cursor: pointer; --lit: color-mix(in srgb, #7ab2ff calc(var(--much) * 100%), #3460a4); }
+/* the chain: through a ring where a slot is on, around it where it is off. The rings show the dials; brighter by how much is heard (--much, 0…1); the open card's name glows */
+/* a faint line runs under the whole chain; the open card's part of it lights up */
+.ms-chain { --base: color-mix(in srgb, var(--accent) 16%, var(--line)); flex: none; display: flex; padding: 8px 10px 0; background: color-mix(in srgb, var(--panel) 50%, var(--bg)); box-shadow: inset 0 -3px 0 var(--base); }
+.ms-node { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 0 9px; border: 0; border-radius: 8px 8px 0 0; background: none; box-shadow: inset 0 -3px 0 var(--base); transition: box-shadow .15s, background .15s; cursor: pointer; --lit: color-mix(in srgb, #5b9dff calc(var(--much) * 100%), #345486); }
 .ms-node:hover { background: var(--panel-2); }
 .ms-node:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .ms-bar + .ms-chain b { font-size: 13px; line-height: 17px; font-weight: 400; color: var(--muted); }
@@ -758,16 +762,36 @@ dialog h3 { margin: 0 0 12px; }
 .ms-chain .ms-node.open.on b { color: color-mix(in srgb, #d6e7ff calc(var(--much) * 100%), #8db4ee); text-shadow: 0 0 10px var(--accent); }
 .ms-node.open { background: var(--panel-2); box-shadow: inset 0 -3px 0 var(--muted); }
 .ms-node.open.on { background: color-mix(in srgb, var(--accent) 20%, var(--panel)); box-shadow: inset 0 -3px 0 var(--accent); }
-.ms-node svg { display: block; width: 100%; height: 40px; fill: none; stroke-width: 2; }
-.ms-node .mc-ring { position: absolute; top: 28px; left: 50%; width: 40px; margin-left: -20px; }
-.mc-around, .mc-dot { stroke: #59626c; }
-.mc-through { stroke: color-mix(in srgb, var(--accent) 65%, var(--line)); display: none; }
-.mc-rail { stroke: #2c4263; stroke-width: 5; fill: var(--panel); display: none; }
-.mc-much { stroke: var(--lit); stroke-width: 5; display: none; }
-.ms-node.on :is(.mc-through, .mc-rail, .mc-much) { display: inline; }
-.ms-node.on :is(.mc-around, .mc-dot) { display: none; }
+.ms-node svg { display: block; width: 100%; height: 56px; fill: none; stroke-width: 2; overflow: hidden; }
+/* Off: the line goes over a dot. On: it runs into the ring's upper left. Both have the same kind of points, so the one can move into the other (.flip). */
+.mc-in, .mc-out { stroke: #59626c; }
+.mc-in { d: path("M-300 28L-38 28C-20 28 -20 8 0 8"); }
+.mc-out { d: path("M0 8C20 8 20 28 38 28L300 28"); }
+.ms-node.on :is(.mc-in, .mc-out) { stroke: var(--lit); }
+.ms-node.on .mc-in { d: path("M-300 28L-42 28C-20 28 -22 7 0 7"); }
+.ms-node.on .mc-out { d: path("M21 28C26 28 32 28 38 28L300 28"); }
+.mc-ring { r: 4px; stroke: #59626c; stroke-dasharray: 360 0; }
+.ms-node.on .mc-ring { r: 21px; stroke: color-mix(in srgb, var(--accent) 14%, var(--panel-2)); stroke-width: 5; stroke-dasharray: 270 90; }
+.ms-node.open.on .mc-ring { stroke: color-mix(in srgb, var(--accent) 12%, #10151d); } /* a dark groove on the open card's blue */
+.ms-node.on .mc-d1 .mc-ring { r: 13px; }
+.ms-node:not(.two) .mc-d1, .mc-dial.none :is(.mc-arc, .mc-zero, .mc-dot) { display: none; }
+.ms-node:not(.on) .mc-d1 .mc-ring { opacity: 0; }
+.mc-arc { stroke: var(--lit); stroke-width: 5; }
+.mc-d1 .mc-arc { stroke: color-mix(in srgb, var(--ring-2) calc(var(--much) * 100%), #4a707a); }
+.mc-zero { stroke: #c3cad2; stroke-width: 1.5; }
+.mc-dot { fill: #fff; stroke: var(--panel); stroke-width: 1.5; }
+.ms-node.on .mc-dot { opacity: var(--clear, 1); }
+.ms-node:not(.on) :is(.mc-arc, .mc-zero, .mc-dot), .mc-dial.zero :is(.mc-arc, .mc-dot) { opacity: 0 !important; }
+.ms-node.flip :is(.mc-in, .mc-out, .mc-ring) { transition: d .4s ease-in-out, r .4s ease-in-out, stroke .4s, stroke-width .4s, stroke-dasharray .4s, opacity .2s; }
+.ms-node.flip.on .mc-zero { transition: opacity .15s .35s; }
+.ms-node.flip.on .mc-arc { transition: stroke-dasharray .35s .42s ease-out, opacity .01s .42s; } /* the arc grows from zero … */
+.ms-node.flip.on .mc-dot { transition: opacity .2s .75s; }                                     /* … and then the dot appears */
+@media (prefers-reduced-motion: reduce) { .ms-node.flip.on *, .ms-node.flip * { transition: none; } }
 .ms-node > span { max-width: 100%; padding: 0 4px; font: 11px/15px "JetBrains Mono", "IBM Plex Mono", "Fira Code", "SF Mono", ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace; letter-spacing: -.2px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ms-node.on > span { color: #c3cad2; }
+.ms-chain { container-type: inline-size; }
+@container (max-width: 880px) { .ms-node.two > span i { display: none; } } /* no room for two names: only the values */
+.ms-node > span i { font-style: normal; }
 .ms-bar .btn.small { margin-left: 0; }
 .ms-cards { flex: 1; display: flex; gap: 8px; padding: 10px; min-height: 0; overflow-x: auto; }
 .ms-card { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-height: 0; }
@@ -775,11 +799,11 @@ dialog h3 { margin: 0 0 12px; }
 .ms-card.fold { flex: none; width: 44px; position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; padding-top: 12px; }
 .ms-card.fold:hover, .ms-card.fold:focus-visible { background: color-mix(in srgb, var(--knob-fx) 7%, var(--panel)); outline: none; }
 .ms-led { width: 7px; height: 7px; border-radius: 50%; background: var(--line); flex: none; }
-.ms-card.on { --lit: color-mix(in srgb, #7ab2ff calc(var(--much, 0) * 100%), #3460a4); }
+.ms-card.on { --lit: color-mix(in srgb, #5b9dff calc(var(--much, 0) * 100%), #345486); }
 .ms-card.fold { overflow: hidden; }
 .ms-card.on .ms-led { background: var(--lit); box-shadow: 0 0 calc(4px + 8px * var(--much, 0)) var(--lit); }
 .ms-led, .ms-vert { position: relative; }
-.ms-level { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--much, 0) * 100%); background: color-mix(in srgb, var(--accent) 22%, var(--panel)); } /* a folded card fills up by how much it does */
+.ms-level { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--does, 0) * 100%); background: color-mix(in srgb, var(--accent) 22%, var(--panel)); } /* a folded card fills up by how much it does */
 .ms-card.on.fold .ms-vert { color: #c3cad2; }
 .ms-vert { writing-mode: vertical-rl; transform: rotate(180deg); margin-top: 12px; font-size: 11px; color: var(--muted); white-space: nowrap; letter-spacing: .3px; font-family: "JetBrains Mono", "IBM Plex Mono", "Fira Code", "SF Mono", ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace; }
 .ms-vert b { color: var(--text); letter-spacing: 1px; font-family: inherit; }
@@ -807,7 +831,8 @@ dialog h3 { margin: 0 0 12px; }
 .ms-none { color: var(--muted); font-size: 11px; margin: 18px 0; text-align: center; }
 .ms-desc { margin: auto 0 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: 10px; line-height: 1.45; color: var(--muted); }
 /* inside the mastering stack everything takes the MASTERING blue instead of the FX orange */
-.mst-stack { --knob-fx: var(--accent); }
+.mst-stack { --knob-fx: var(--accent); --ring-2: #96e8f0; }
+.ms-knobs .pk.inner .pk-arc { stroke: var(--ring-2); }
 .ms-power.on { color: #fff; }
 
 /* Tooltips: a raised card with a green edge (same family as the xd500 app's, which has an amber one). */
@@ -816,7 +841,7 @@ dialog h3 { margin: 0 0 12px; }
   box-shadow: 0 10px 28px rgba(0, 0, 0, .5); padding: 7px 12px; font: 500 12px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   letter-spacing: normal; text-transform: none; text-align: left; white-space: nowrap;
   opacity: 0; transform: translateY(-4px); transition: opacity .12s, transform .12s; }
-.tip.wide { white-space: normal; width: 272px; }
+.tip.wide { white-space: pre-line; width: 272px; }
 .tip.show { opacity: 1; transform: none; }
 
 /* switched off in Main mix: the FX return faders and their MUTE */

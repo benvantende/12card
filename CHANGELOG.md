@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Mastering chain, rings that follow the dials:** each ring starts, turns and ends like the dial in its card. Tone (Treble and Bass, or Air and Gnd) and Width (Width and Center) have two rings, in the colours of their dials. A tiny line marks zero, and a dot gets clearer the further the dial is from it. The brightness is how much you hear: Dry/Wet × AMOUNT. The dials fill from their zero too.
+- **Keys at a glance:** point at the name **Song info** or **MASTERING** for the keys that work there. MASTERING has an icon, like the other bars.
+- **Song info** folds out over the mastering stack instead of behind it; Esc closes the song info first, then the stack.
+- **Fixed: silent mixes after many exports.** Every export kept its plugins in memory; after some 25 exports in one session no new plugin could start and mixes with mastering came out silent. The plugins are now released after each export, and an export whose plugins can't start stops with a message instead of giving a silent file.
+- **Tooltips** of more than one line keep their line breaks.
+- **Mastering chain:** a faint line runs under the whole chain, and the open card's part of it lights up.
+- **Mastering stack with the arrow keys:** ← and → go through the cards, ↑ switches the open one on and ↓ off, to hear quickly what it does. Space keeps playing and pausing.
+- **Mastering chain:** the line runs smoothly into the ring of a slot that is on and continues as its amount. Switching a slot on or off moves the line from one to the other.
 - **ADClip8's Mode** (mastering, Limit) is a row of buttons with a short explanation each, instead of a knob with eight hidden positions.
 - **Groups** have new colours that fit the app: ice blue, violet and sand (were pink, teal and yellow). Their names on the Multitrack bar are dark boxes with a glowing light, like the strip numbers.
 - **Track overview, much faster:** a rough shape of every track appears within moments and gets sharper while the rest is read (a 370 MB song on a card: 0.3 s instead of 5.6 s, complete after 3.5 s). Songs opened before are drawn at once; the browser remembers their outlines and checks them against the card. Until there is something to show, a light passes over the lanes; the tracks then come in light grey and turn green.

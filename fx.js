@@ -255,6 +255,11 @@
       return { node, l, r, spec };
     }
 
+    /** The plugin, if it couldn't start. */
+    failed() { return this.effect && this.effect.failed ? [this.effect.plug] : []; }
+    /** After an offline render: let go of the effect. */
+    dispose() { if (this.effect) this.effect.dispose(); this.effect = null; }
+
     /** Settles when the effect is ready to sound (plugins load asynchronously). */
     ready() { return (this.effect && this.effect.ready) || Promise.resolve(); }
   }

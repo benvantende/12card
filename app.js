@@ -471,6 +471,10 @@
   const mostUsed = (field) => choices(field)[0] || '';
   /** The value shown and exported for a song: its own, else the card's most used. */
   const effective = (folder, field) => (metaOf(folder)[field] || '').trim() || mostUsed(field);
+  // the keys for the song, in the tooltip of the name "Song info" (the mastering stack has its own on MASTERING)
+  const TRACK_KEYS = ['Keys for the song', 'Space: play and pause', 'Ctrl+S: save the mix', 'M: open and close the mastering stack', 'T: go to the overview, and there:',
+    '← →: 1 second back, forward', 'Shift ← →: 10 seconds', 'Ctrl ← →: previous, next mark', 'Home, End: start, end of the song', 'Esc: leave the overview',
+    '[ ]: while trimming, start and end here'].join('\n');
   let infoOpen = false; // the song info floats over the console, so it starts closed
 
   /** One box: a bar like the Multitrack bar (always visible) that folds open to the details and the song info fields. */
@@ -490,7 +494,7 @@
     ].filter(Boolean).join('<i>·</i>');
     return `<section id="infoPanel" class="info-panel${infoOpen ? ' open' : ''}">
       <div class="ip-bar" role="button" tabindex="0" aria-expanded="${infoOpen}" title="${infoOpen ? 'Fold away' : 'Show all details and edit the song info'}">
-        ${icon('info')}<b>Song info</b>
+        <span class="bar-name" title="${TRACK_KEYS}">${icon('info')}<b>Song info</b></span>
         <span class="ip-sum">${sum}</span>
         <small id="metaState"></small>
         <button type="submit" form="metaForm" id="metaSave" class="ip-save" disabled title="Save the song info" aria-label="Save the song info">${icon('save')}</button>
@@ -583,7 +587,7 @@
     setInfoOpen(false);
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && infoOpen && !document.querySelector('dialog[open]') && !(state.selected && $('meta_title') && metaDirty())) setInfoOpen(false);
+    if (e.key === 'Escape' && infoOpen && !document.querySelector('dialog[open]') && !(state.selected && $('meta_title') && metaDirty())) { e.preventDefault(); setInfoOpen(false); }
   });
   $('songInfo').addEventListener('keydown', (e) => {
     if (e.target.classList && e.target.classList.contains('ip-bar') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setInfoOpen(!infoOpen); }
@@ -2343,7 +2347,7 @@
     }
     $('pwKnobs').querySelectorAll('[data-i]').forEach((el) => {
       const i = +el.dataset.i, q = p.params[i], v = vals[q.name], text = window.Plug.display(p.id, i, v);
-      if (el.classList.contains('pk')) return setRing(el, v, text, q.def);
+      if (el.classList.contains('pk')) return setRing(el, v, text, q.def, zeroOf(p.id, q.name));
       el.setAttribute('aria-pressed', String(v >= 0.5)); // an on/off control
       el.parentElement.querySelector('.pk-value').textContent = text;
     });
@@ -2514,8 +2518,18 @@
         </svg>
       </div>
       <div class="pk-value"></div></div>`;
-  function setRing(el, v, text, def) {
-    el.querySelector('.pk-arc').setAttribute('stroke-dasharray', `${0.75 * RING_C * v} ${RING_C}`);
+  // Where a dial does nothing (its zero), per plugin, where that isn't at its start: the arc fills from there, both ways.
+  const ZERO = {
+    Baxandall2: { Treble: 0.5, Bass: 0.5 }, Air3: { Air: 0.5, Gnd: 0.5 }, Wider: { Width: 0.5, Center: 0.5 },
+    ToTape6: { Input: 0.5, Output: 0.5 }, ButterComp2: { Output: 0.5 }, Pressure5: { Output: 0.5 }, Console7Buss: { Master: 1 },
+  };
+  const zeroOf = (id, name) => (ZERO[id] || {})[name] || 0;
+  /** The turn for an arc that starts at a dial's zero (dials turn 270°, from the lower left) and runs to v, round (cx, cy). */
+  const fromZero = (v, zero, cx, cy) => `rotate(${270 * zero - 225} ${cx} ${cy})${v < zero ? ` translate(0 ${2 * cy}) scale(1 -1)` : ''}`;
+  function setRing(el, v, text, def, zero = 0) {
+    const arc = el.querySelector('.pk-arc');
+    arc.setAttribute('stroke-dasharray', `${0.75 * RING_C * Math.abs(v - zero)} ${RING_C}`);
+    arc.setAttribute('transform', fromZero(v, zero, 28, 28));
     el.querySelector('.pk-ptr').setAttribute('transform', `rotate(${-135 + 270 * v} 28 28)`);
     el.setAttribute('aria-valuenow', v.toFixed(3)); el.setAttribute('aria-valuetext', text);
     el.parentElement.querySelector('.pk-value').textContent = text;
@@ -2529,49 +2543,73 @@
     const v = slotVals(sl);
     return p.params.slice(0, 2).map((q, i) => `${q.show || q.name} ${window.Plug.display(p.id, i, v[q.name])}`).join(' · ') || 'on';
   }
-  // How much a slot does, for the chain: the control that counts per module. 'mid': these do nothing in the middle,
-  // so the distance from it counts (the largest one). A module that isn't listed uses its main control.
-  const MUCH = {
-    Baxandall2: { mid: ['Treble', 'Bass'] }, Air3: { mid: ['Air', 'Gnd'] }, Wider: { mid: ['Width', 'Center'] },
-    Weight: { by: ['Weight'] }, Chamber2: { by: ['Wet'] }, Galactic: { by: ['Dry/Wet'] },
-    ButterComp2: { by: ['Compress'] }, Pressure5: { by: ['Pressre'] }, ToTape6: { by: ['Soften', 'Head B'] }, ADClip8: { by: ['Boost'] },
+  // The dials the chain's rings show, per module: one, or two (outer and inner ring). A module that isn't listed: its main control.
+  const RINGS = {
+    Baxandall2: ['Treble', 'Bass'], Air3: ['Air', 'Gnd'], Wider: ['Width', 'Center'], Weight: ['Weight'], Chamber2: ['Wet'], Galactic: ['Dry/Wet'],
+    ButterComp2: ['Compress'], Pressure5: ['Pressre'], ToTape6: ['Input'], ADClip8: ['Boost'],
   };
-  /** A slot's strength 0…1 (as drawn: the root, so a small setting shows too) and the control it comes from. */
-  function slotMuch(sl) {
-    const st = player.mastering.stack[sl.id], p = window.Plug.get(st.module), v = slotVals(sl);
-    if (!p.params.length) return { much: st.on ? 0.3 : 0, param: null }; // no controls (ClipOnly2): on is all there is
-    const how = MUCH[p.id] || { by: [p.params[p.main || 0].name] }, dist = (n) => (how.mid ? Math.abs(v[n] - 0.5) * 2 : v[n]);
-    const param = (how.mid || how.by).reduce((a, b) => (dist(b) > dist(a) ? b : a));
-    const wet = !(how.by || []).includes('Dry/Wet') && v['Dry/Wet'] !== undefined ? v['Dry/Wet'] : 1;
-    return { much: st.on ? Math.sqrt(dist(param) * wet * player.mastering.amount) : 0, param };
+  const ringDials = (pl) => (pl.params.length ? RINGS[pl.id] || [pl.params[pl.main || 0].name] : []);
+  /** What the chain shows of a slot: its ring dials (value, zero, how far from zero 0…1), how much of it is heard, and how much it does. */
+  function slotRings(sl) {
+    const st = player.mastering.stack[sl.id], pl = window.Plug.get(st.module), v = slotVals(sl);
+    const dials = ringDials(pl).map((name) => { const zero = zeroOf(pl.id, name); return { name, i: pl.params.findIndex((q) => q.name === name), v: v[name], zero, far: Math.abs(v[name] - zero) / Math.max(zero, 1 - zero) }; });
+    const wet = v['Dry/Wet'] !== undefined && !dials.some((d) => d.name === 'Dry/Wet') ? v['Dry/Wet'] : 1; // when the ring is Dry/Wet it shows there
+    const heard = st.on ? wet * player.mastering.amount : 0;
+    return { st, pl, dials, heard, does: heard * Math.max(0, ...dials.map((d) => d.far)) };
   }
+  /** A dial's name and value under the ring, kept short: two dials share the line. */
+  function ringText(pl, d, two, names = true) {
+    const q = pl.params[d.i], text = window.Plug.display(pl.id, d.i, d.v), m = /^(-?[\d.]+)\s*(\D*)$/.exec(text);
+    return `${names ? (q.show || q.name) + ' ' : ''}${m ? (+m[1]).toFixed(m[2] ? 1 : 2) + (m[2] && !two ? ' ' + m[2] : '') : text}`;
+  }
+  const RING_R = [21, 13]; // outer (or only) and inner ring; the drawing's middle is (0, 28)
   /** The chain under the title bar: the sound runs left to right, through the slots that are on and around the others. */
   function renderChain() {
     const nav = $('msChain');
     if (!nav.children.length) {
       nav.innerHTML = MCFG.slots.map((sl) => `<button type="button" class="ms-node" data-slot="${sl.id}"><b>${esc(sl.name)}</b>
-        <svg viewBox="0 0 156 40" preserveAspectRatio="none" aria-hidden="true"><path class="mc-around" d="M0 20H44C60 20 60 4 78 4S96 20 112 20H156"/><path class="mc-through" d="M0 20H156"/></svg>
-        <svg class="mc-ring" viewBox="0 0 40 40" aria-hidden="true"><circle class="mc-dot" cx="20" cy="20" r="4"/><circle class="mc-rail" cx="20" cy="20" r="13"/><circle class="mc-much" cx="20" cy="20" r="13" pathLength="100" transform="rotate(-90 20 20)"/></svg>
+        <svg viewBox="-300 0 600 56" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path class="mc-out"/><path class="mc-in"/>
+          ${RING_R.map((r, k) => `<g class="mc-dial mc-d${k}"><circle class="mc-ring" cx="0" cy="28" pathLength="360" transform="rotate(135 0 28)"/>
+            <circle class="mc-arc" cx="0" cy="28" r="${r}" pathLength="360"/><path class="mc-zero"/><circle class="mc-dot"/></g>`).join('')}</svg>
         <span></span></button>`).join('');
     }
     for (const el of nav.children) {
-      const sl = slotCfg(el.dataset.slot), st = player.mastering.stack[sl.id], pl = window.Plug.get(st.module), { much, param } = slotMuch(sl), open = ms.cards.has(sl.id);
-      const i = pl.params.findIndex((q) => q.name === param);
-      el.classList.toggle('on', st.on); el.classList.toggle('open', open);
+      const sl = slotCfg(el.dataset.slot), { st, pl, dials, heard, does } = slotRings(sl), open = ms.cards.has(sl.id);
+      if (el.dataset.on && el.dataset.on !== String(st.on)) { // switched on or off: the line moves into the ring, or back over it
+        el.classList.add('flip');
+        clearTimeout(el.flipEnd); el.flipEnd = setTimeout(() => el.classList.remove('flip'), 1000);
+      }
+      el.dataset.on = st.on;
+      el.classList.toggle('on', st.on); el.classList.toggle('open', open); el.classList.toggle('two', dials.length > 1);
       el.setAttribute('aria-pressed', String(open));
-      el.style.setProperty('--much', much.toFixed(3));
-      el.querySelector('.mc-much').setAttribute('stroke-dasharray', `${(much * 100).toFixed(1)} 100`);
-      el.lastElementChild.textContent = st.on ? pl.name + (i < 0 ? '' : ' ' + window.Plug.display(pl.id, i, slotVals(sl)[param])) : 'off';
-      el.title = `${sl.name}: ${pl.name}${st.on ? (pl.params.length ? '\n' + slotSummary(sl) : '') : ', off: the sound goes around it'}${open ? '' : '\nClick to open its card (Ctrl/Shift-click keeps others open)'}`;
+      el.style.setProperty('--much', heard.toFixed(3));
+      RING_R.forEach((r, k) => { // like the dial in the card: the arc from zero, a tiny line at zero, and a dot that gets clearer away from it
+        const g = el.querySelector('.mc-d' + k), d = dials[k], arc = g.querySelector('.mc-arc'), dot = g.querySelector('.mc-dot'), far = d && st.on ? d.far : 0;
+        const at = (v, rr) => { const a = (270 * v - 135) * Math.PI / 180; return [(rr * Math.sin(a)).toFixed(2), (28 - rr * Math.cos(a)).toFixed(2)]; };
+        arc.setAttribute('stroke-dasharray', `${d && st.on ? (270 * Math.abs(d.v - d.zero)).toFixed(1) : 0} 360`);
+        g.classList.toggle('none', !d);
+        g.classList.toggle('zero', far < 0.005);
+        if (!d) return;
+        arc.setAttribute('transform', fromZero(d.v, d.zero, 0, 28));
+        g.querySelector('.mc-zero').setAttribute('d', `M${at(d.zero, r - 3.5)}L${at(d.zero, r + 3.5)}`);
+        const [x, y] = at(d.v, r);
+        dot.setAttribute('cx', x); dot.setAttribute('cy', y); dot.setAttribute('r', (1.8 + 2.7 * far).toFixed(2));
+        g.style.setProperty('--clear', Math.min(1, 0.3 + 0.9 * far).toFixed(2));
+      });
+      el.lastElementChild.innerHTML = !st.on ? 'off' : dials.length ? dials.map((d) => `<i>${esc(pl.params[d.i].show || d.name)} </i>${esc(ringText(pl, d, dials.length > 1, false))}`).join(' ') : esc(pl.name);
+      const rings = !st.on ? ', off: the sound goes around it' : dials.length > 1 ? `\nOuter ring, blue: ${ringText(pl, dials[0])}\nInner ring, ice: ${ringText(pl, dials[1])}` : dials.length ? `\nThe ring: ${ringText(pl, dials[0])}` : '';
+      el.title = `${sl.name}: ${pl.name}${rings}${open ? '' : '\nClick to open its card (Ctrl/Shift-click keeps others open)'}\nArrow keys: left and right to the other cards, up = on, down = off`;
       const card = $('msCards').querySelector(`.ms-card[data-slot="${sl.id}"]`);
-      if (card) card.style.setProperty('--much', much.toFixed(3));
+      if (card) { card.style.setProperty('--much', heard.toFixed(3)); card.style.setProperty('--does', does.toFixed(3)); }
     }
   }
   function openSlotCard(id, e) {
     if (!(e.ctrlKey || e.metaKey || e.shiftKey)) ms.cards.clear();
     ms.cards.add(id); renderStack();
   }
-  $('msChain').addEventListener('click', (e) => { const el = e.target.closest('.ms-node'); if (el) openSlotCard(el.dataset.slot, e); });
+  $('msChain').addEventListener('click', (e) => { const el = e.target.closest('.ms-node'); if (el) { openSlotCard(el.dataset.slot, e); if (e.detail) holdKeys(); } });
+  /** The stack itself has the keyboard, not one of its buttons: then the arrows work and Space keeps playing and pausing. */
+  const holdKeys = () => $('mstStack').focus({ preventScroll: true });
   function openStack() {
     ms.open = true;
     $('mstStack').hidden = false;
@@ -2579,6 +2617,7 @@
     $('mixer').inert = true;
     Promise.all(MCFG.slots.flatMap((sl) => sl.modules).map((id) => window.Plug.prepareDisplay(id))).then(renderStack).catch(() => {});
     renderStack(true);
+    holdKeys();
   }
   function closeStack() { ms.open = false; $('mstStack').hidden = true; $('mixer').inert = false; $('mstOpen').classList.remove('on'); }
   function renderStack(rebuild) {
@@ -2612,7 +2651,8 @@
       card.querySelectorAll('.pk').forEach((el) => {
         const i = +el.dataset.i, q = pl.params[i];
         const def = Object.assign(window.Plug.defaults(pl.id), (sl.defaults || {})[pl.id] || {})[q.name];
-        setRing(el, v[q.name], window.Plug.display(pl.id, i, v[q.name]), def);
+        setRing(el, v[q.name], window.Plug.display(pl.id, i, v[q.name]), def, zeroOf(pl.id, q.name));
+        el.classList.toggle('inner', ringDials(pl)[1] === q.name); // the colour of the chain's inner ring
       });
       card.querySelectorAll('.pk-choice').forEach((el) => {
         const q = pl.params[+el.dataset.i], k = window.Plug.choice(q, v[q.name]);
@@ -2641,7 +2681,7 @@
       const card = e.target.closest('.ms-card'); if (!card) return;
       const id = card.dataset.slot, act = e.target.closest('[data-act]');
       if (card.classList.contains('fold')) {
-        openSlotCard(id, e); return;
+        openSlotCard(id, e); holdKeys(); return;
       }
       const opt = e.target.closest('.pk-choice button');
       if (opt) { pickChoice(opt); return; }
@@ -2649,6 +2689,7 @@
       if (act.dataset.act === 'fold') { ms.cards.delete(id); renderStack(); }
       else if (act.dataset.act === 'power') { player.setMasterSlot(id, { on: !player.mastering.stack[id].on }); renderMastering(); }
       else if (act.dataset.act === 'module') { player.setMasterSlot(id, { module: act.dataset.mod }); renderMastering(); }
+      holdKeys();
     });
     wrap.addEventListener('keydown', (e) => {
       const card = e.target.closest('.ms-card.fold');
@@ -2680,18 +2721,30 @@
       const card = el.closest('.ms-card'), sl = slotCfg(card.dataset.slot), pl = window.Plug.get(player.mastering.stack[sl.id].module), q = pl.params[+el.dataset.i];
       stackKnobSet(card, +el.dataset.i, Object.assign(window.Plug.defaults(pl.id), (sl.defaults || {})[pl.id] || {})[q.name]);
     });
-    // [ ] step the open card; Esc closes; M opens and closes
+    // the keyboard in the stack; M opens and closes it, Esc closes
     document.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.target.isContentEditable || document.querySelector('dialog[open]')) return;
       if ((e.key === 'm' || e.key === 'M') && state.selected && !player.bare && !mix.active) { e.preventDefault(); ms.open ? closeStack() : openStack(); return; }
       if (!ms.open) return;
-      if (e.key === 'Escape') { e.preventDefault(); closeStack(); return; }
-      if (e.key === '[' || e.key === ']') {
-        if (typeof trim !== 'undefined' && trim.on) return; // trim mode uses [ ] for its edges
+      if (e.key === 'Escape') { if (!e.defaultPrevented) { e.preventDefault(); closeStack(); } return; } // the song info on top goes first
+      // ← → (or [ ]) go through the cards, ↑ ↓ switch what is open on and off, to hear what it does.
+      // Not while the arrows have another job: a knob or a choice in a card (handled above), the overview, a plugin window.
+      const arrow = !e.shiftKey && /^Arrow/.test(e.key) && !e.defaultPrevented && !e.target.closest('#trackMap, #plugWin, [role="slider"], [role="listbox"]');
+      const dir = e.key === ']' || (arrow && e.key === 'ArrowRight') ? 1 : e.key === '[' || (arrow && e.key === 'ArrowLeft') ? -1 : 0;
+      if (typeof trim !== 'undefined' && trim.on) return; // trim mode uses [ ] for its edges
+      const ids = MCFG.slots.map((x) => x.id), open = ids.filter((x) => ms.cards.has(x));
+      if (dir) {
         e.preventDefault();
-        const ids = MCFG.slots.map((x) => x.id), cur = ids.findIndex((x) => ms.cards.has(x));
-        const next = ids[((cur < 0 ? 0 : cur) + (e.key === ']' ? 1 : -1) + ids.length) % ids.length];
-        ms.cards = new Set([next]); renderStack();
+        const i = ids.indexOf(open[0]);
+        ms.cards = new Set([ids[i < 0 ? (dir > 0 ? 0 : ids.length - 1) : (i + dir + ids.length) % ids.length]]);
+        renderStack(); holdKeys();
+      } else if (arrow && open.length) { // several cards open: all of them together
+        e.preventDefault();
+        const on = e.key === 'ArrowUp';
+        const change = open.filter((x) => player.mastering.stack[x].on !== on);
+        change.forEach((x) => player.setMasterSlot(x, { on }));
+        if (change.length) renderMastering();
+        holdKeys();
       }
     });
   }
@@ -3066,6 +3119,9 @@
       note.textContent = 'This browser can read the card. Renaming songs needs a Chromium browser such as Chrome, Edge, Vivaldi, or Brave with its file-system-access flag on.';
     }
   })();
+
+  // a plugin that couldn't start while you listen: say so (in mastering the sound goes around it)
+  window.Plug.onfail = (p) => toast(`⚠ ${p.name || p.id} could not start and does nothing now. Close 12card and open it again.`);
 
   // ---------- tooltips: the element's title, shown as a raised card with a green edge (same family as the xd500 app) ----------
   {

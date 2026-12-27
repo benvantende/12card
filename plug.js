@@ -91,8 +91,11 @@
       }
       this.port.onmessage = (e) => {
         const d = e.data;
+        if (this.stopped) return;
         if (d.values) { if (this.f) this.f.set(d.values); else d.values.forEach((v, i) => this.x.setParam(i, v)); }
-        if (d.stop) this.stopped = true;
+        if (d.stop) { // let go of the plugin's memory: the browser has room for about a hundred of these
+          this.stopped = true; this.x = this.f = this.mem = this.iL = this.iR = this.oL = this.oR = null;
+        }
       };
     }
     bind() {
@@ -167,7 +170,7 @@
   function effect(ctx, id) {
     const p = get(id);
     const input = ctx.createGain(), output = ctx.createGain();
-    let node = null, values = valuesOf(id, null), dead = false;
+    let node = null, values = valuesOf(id, null), dead = false, failed = false;
     const ready = Promise.all([addWorklet(ctx), moduleOf(id)]).then(([, mod]) => {
       if (dead) return;
       node = new AudioWorkletNode(ctx, 'plug12', {
@@ -176,11 +179,20 @@
         processorOptions: { mod, values,
           faust: p.engine === 'faust' ? Object.assign({ params: p.params.map((q) => q.faust) }, p.faust) : null },
       });
+      // the plugin couldn't start on the audio thread (e.g. no memory left): it would only give silence
+      node.onprocessorerror = (e) => {
+        if (dead || failed) return;
+        failed = true;
+        console.error('12card plugin', id, e.message || 'stopped working');
+        if (fx.onfail) fx.onfail();
+        if (root.Plug.onfail && !(root.OfflineAudioContext && ctx instanceof root.OfflineAudioContext)) root.Plug.onfail(p);
+      };
       input.connect(node).connect(output);
     }).catch((err) => { console.error('12card plugin', id, err); throw err; });
     ready.catch(() => {});
-    return {
+    const fx = {
       input, output, ready, plug: id,
+      get failed() { return failed; },
       setParam(v) { values = values.slice(); values[p.main || 0] = v; if (node) node.port.postMessage({ values }); },
       setValues(saved) { values = valuesOf(id, saved); if (node) node.port.postMessage({ values }); },
       dispose() {
@@ -189,6 +201,7 @@
         if (node) { node.port.postMessage({ stop: true }); node.disconnect(); }
       },
     };
+    return fx;
   }
 
   /** Text for a parameter value, the way the plugin itself shows it (e.g. "0.500"), from a main-thread copy. */

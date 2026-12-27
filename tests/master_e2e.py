@@ -50,13 +50,38 @@ async def main():
         CH = "[...document.querySelectorAll('#msChain .ms-node')].map((e) => [e.dataset.slot, e.classList.contains('on'), e.classList.contains('open'), +e.style.getPropertyValue('--much')])"
         ch = await pg.evaluate(CH)
         check([c[0] for c in ch if c[1]] == ["tone", "glue", "limit"] and [c[0] for c in ch if c[2]] == ["tone"], f"the chain shows Punch: Tone, Glue and Limit on, Tone open {ch}")
-        check(ch[2][3] > ch[5][3] > 0 and ch[1][3] == ch[3][3] == ch[4][3] == 0, "more Compress than Boost: Glue is brighter than Limit; slots that are off are empty")
+        check(all(c[3] == (1 if c[1] else 0) for c in ch), "without Dry/Wet and with AMOUNT at 100% the slots that are on are at full brightness")
+        # the rings show the dials: the arc from the dial's zero, a tiny line at zero, a dot that grows away from it
+        DIAL = """([slot, k]) => { const g = document.querySelector(`.ms-node[data-slot=${slot}] .mc-d${k}`), o = (c) => +getComputedStyle(g.querySelector(c)).opacity;
+          return [+g.querySelector('.mc-arc').getAttribute('stroke-dasharray').split(' ')[0], g.querySelector('.mc-arc').getAttribute('transform').includes('scale'), +g.querySelector('.mc-dot').getAttribute('r'), o('.mc-dot'), o('.mc-zero')]; }"""
+        put = "([slot, module, values]) => { app.player.setMasterSlot(slot, { on: true, module }); app.player.setMasterSlot(slot, { values }); document.getElementById('mstAmount').dispatchEvent(new Event('input')); }"
+        keep = await pg.evaluate("JSON.stringify(app.player.getMix())")
+        await pg.evaluate(put, ["tone", "Baxandall2", {"Treble": 0.75, "Bass": 0.4}]); await pg.wait_for_timeout(1100)
+        o1, i1 = await pg.evaluate(DIAL, ["tone", 0]), await pg.evaluate(DIAL, ["tone", 1])
+        txt = await pg.inner_text('.ms-node[data-slot="tone"] > span')
+        dials = await pg.evaluate("[...document.querySelectorAll('.ms-card[data-slot=tone] .pk')].map((k) => [k.classList.contains('inner'), Math.round(+k.querySelector('.pk-arc').getAttribute('stroke-dasharray').split(' ')[0] / (0.75 * 2 * Math.PI * 22) * 270), k.querySelector('.pk-arc').getAttribute('transform').includes('scale')])")
+        await pg.evaluate(put, ["tone", "Baxandall2", {"Treble": 0.5, "Bass": 0.5}]); z = await pg.evaluate(DIAL, ["tone", 0])
+        check(o1[0] == 67.5 and not o1[1] and i1[0] == 27 and i1[1] and o1[2] > i1[2] and o1[3] > i1[3] > 0 and z[0] == 0 and z[3] == 0 and z[4] == 1,
+              f"Treble and Bass have a ring each, right for more and left for less, only the tiny line at zero ({o1}, {i1}, {z})")
+        check(txt == "Treble 12.0 Bass -4.8" and dials in ([[False, 67, False], [True, 27, True]], [[False, 68, False], [True, 27, True]]), f"the dials in the card fill like the rings ({txt}, {dials})")
+        await pg.evaluate(put, ["glue", "ButterComp2", {"Compress": 0.4, "Dry/Wet": 0.5}]); g = await pg.evaluate(DIAL, ["glue", 0]); br = (await pg.evaluate(CH))[2][3]
+        await pg.evaluate(put, ["colour", "Console7Buss", {"Master": 0.9}]); cb = await pg.evaluate(DIAL, ["colour", 0])
+        check(g[0] == 108 and not g[1] and br == 0.5 and cb[0] == 27 and cb[1], f"Compress fills from the lower left, Dry/Wet sets the brightness, Console7Buss counts from full ({g}, {br}, {cb})")
+        await pg.evaluate("(m) => { app.player.setMix(JSON.parse(m)); document.getElementById('mstAmount').dispatchEvent(new Event('input')); }", keep); await pg.wait_for_timeout(1100)
+        # switching a slot on or off: the line in the chain moves into the ring and back, and settles
+        look = """() => { const n = document.querySelector('.ms-node[data-slot=space]'), g = (c, p) => getComputedStyle(n.querySelector(c))[p];
+          return [n.classList.contains('on'), g('.mc-ring', 'r'), g('.mc-arc', 'opacity'), g('.mc-zero', 'opacity'), n.classList.contains('flip')]; }"""
+        flips = []
+        for on in ("true", "false"):
+            await pg.evaluate("(on) => { app.player.setMasterSlot('space', { on }); document.getElementById('mstAmount').dispatchEvent(new Event('input')); }", on == "true")
+            await pg.wait_for_timeout(120); mid = await pg.evaluate(look); await pg.wait_for_timeout(1000); flips.append([mid[4], await pg.evaluate(look)])
+        check(flips == [[True, [True, "21px", "1", "1", False]], [True, [False, "4px", "0", "0", False]]], f"the chain's line runs into the ring of a slot that is on ({flips})")
         await pg.click('#msChain .ms-node[data-slot="width"]')
         check(await pg.evaluate("[...document.querySelectorAll('#msCards .ms-card.open')].map((c) => c.dataset.slot).join()") == "width" and [c[0] for c in await pg.evaluate(CH) if c[2]] == ["width"], "clicking a name in the chain opens its card and marks it")
         amt = await pg.evaluate("app.player.mastering.amount")
         await pg.evaluate("(() => { const a = document.getElementById('mstAmount'); a.value = 0.25; a.dispatchEvent(new Event('input', { bubbles: true })); })()")
         half = (await pg.evaluate(CH))[2][3]
-        check(abs(half - ch[2][3] / 2) < 0.01, f"AMOUNT at 25%: the chain shows less too ({half} of {ch[2][3]})")
+        check(abs(half - ch[2][3] / 4) < 0.01, f"AMOUNT at 25%: the chain is dimmer too ({half} of {ch[2][3]})")
         await pg.evaluate("(v) => { const a = document.getElementById('mstAmount'); a.value = v; a.dispatchEvent(new Event('input', { bubbles: true })); }", amt)
         await pg.click('#msCards .ms-card[data-slot="glue"]')
         check(await pg.evaluate("[...document.querySelectorAll('#msCards .ms-card.open')].map((c) => c.dataset.slot).join()") == "glue", "clicking a folded card opens it and folds the others")
@@ -103,6 +128,24 @@ async def main():
         await pg.evaluate("app.player.setMix({ v: 1, mastering: { preset: 'tape', amount: 0.8 } })")
         st = await pg.evaluate("app.player._masterStack().map((s) => s.module).join()")
         check(st == "ButterComp2,ToTape6,ADClip8", f"an older mix with only a preset gets that preset's stack ({st})")
+        # the arrow keys: left and right go through the cards, up and down switch the open one on and off
+        await pg.click('#msChain .ms-node[data-slot="tone"]')
+        now = "[[...document.querySelectorAll('.ms-card.open')].map((c) => c.dataset.slot).join(), app.player.mastering.stack[document.querySelector('.ms-card.open').dataset.slot].on]"
+        seen = []
+        for k in ["ArrowUp", "ArrowDown", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "ArrowRight", "ArrowDown", "ArrowUp"]:
+            await pg.keyboard.press(k); seen.append(await pg.evaluate(now))
+        check([s[0] for s in seen] == ["tone"] * 4 + ["limit", "tone"] + ["space"] * 3 and [seen[i][1] for i in (0, 1, 2, 3, 7, 8)] == [True, False, False, True, False, True], f"arrow keys in the stack ({seen})")
+        await pg.click('.ms-card[data-slot="space"] .pk >> nth=0')
+        v0 = await pg.evaluate("JSON.stringify(app.player.mastering.stack.space)"); await pg.keyboard.press("ArrowDown"); s = await pg.evaluate(now)
+        check(s == ["space", True] and await pg.evaluate("JSON.stringify(app.player.mastering.stack.space)") != v0, "on a knob, the arrows turn the knob")
+        await pg.click('#msChain .ms-node[data-slot="space"]'); await pg.keyboard.press("ArrowDown"); s = await pg.evaluate(now)
+        p0 = await pg.evaluate("app.player.playing"); await pg.keyboard.press("Space"); await pg.wait_for_timeout(300); p1 = await pg.evaluate("app.player.playing"); await pg.keyboard.press("Space")
+        check(s == ["space", False] and bool(p0) != bool(p1), f"after a click on the chain: the arrows switch again, and Space plays ({s}, {p0} {p1})")
+        await pg.click('.ms-card[data-slot="space"] [data-act="power"]'); await pg.keyboard.press("ArrowDown"); s1 = await pg.evaluate(now)
+        await pg.click('#msChain .ms-node[data-slot="width"]', modifiers=["Shift"]); await pg.keyboard.press("ArrowUp")
+        both = "['space', 'width'].map((x) => app.player.mastering.stack[x].on)"
+        s2 = await pg.evaluate(both); await pg.keyboard.press("ArrowDown")
+        check(s1 == ["space", False] and s2 == [True, True] and await pg.evaluate(both) == [False, False], f"arrows right after the ON button, and with two cards open ({s1}, {s2})")
         # a control that is a choice (ADClip8's Mode) has buttons; every control that moves in steps must be a choice or a switch
         if await pg.locator('.ms-card.fold[data-slot="limit"]').count(): await pg.click('.ms-card.fold[data-slot="limit"]')
         mode = '.ms-card[data-slot="limit"] .pk-choice button'
@@ -124,6 +167,23 @@ async def main():
             }); }
           return bad; }""")
         check(not odd, f"no control with a few fixed settings is a knob, and the choices match the plugin {odd}")
+        # the names on the bars show the keys in their tooltip, one per line
+        tips = []
+        for sel in [".ms-bar .bar-name", ".ip-bar .bar-name"]:
+            await pg.locator(sel).scroll_into_view_if_needed(); await pg.wait_for_timeout(200) # scrolling hides a tooltip
+            await pg.hover(sel); await pg.wait_for_timeout(500)
+            tips.append(await pg.evaluate("(() => { const t = document.querySelector('.tip'); return [t.classList.contains('show'), t.innerText, t.offsetHeight]; })()"))
+            await pg.screenshot(path=f"/tmp/keys{len(tips)}.png")
+        check(all(t[0] and t[2] > 17 * t[1].count("\n") for t in tips) and "Esc: close" in tips[0][1] and "Ctrl+S" in tips[1][1]
+              and await pg.locator(".ms-bar .bar-name svg").count() == 1, f"MASTERING has an icon; the tooltips list the keys ({[t[1].count(chr(10)) + 1 for t in tips]} lines)")
+        # the song info folds out over the stack; Esc closes the one on top first
+        await pg.click(".ip-bar"); await pg.wait_for_timeout(350)
+        top = await pg.evaluate("""() => { const a = document.querySelector('.ip-body').getBoundingClientRect(), s = document.getElementById('mstStack').getBoundingClientRect();
+          const y = (Math.max(a.top, s.top) + Math.min(a.bottom, s.bottom)) / 2;
+          return [a.bottom > s.top, !!document.elementFromPoint(a.left + a.width / 2, y).closest('.ip-body')]; }""")
+        await pg.screenshot(path="/tmp/stack_info.png")
+        await pg.keyboard.press("Escape")
+        check(top == [True, True] and await pg.is_visible("#mstStack") and await pg.is_hidden(".ip-body"), f"the song info lies over the stack, and Esc closes it first ({top})")
         await pg.keyboard.press("Escape")
         check(await pg.is_hidden("#mstStack"), "Esc closes the stack")
         await pg.keyboard.press("m")

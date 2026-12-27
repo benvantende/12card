@@ -362,30 +362,38 @@
       const length = PRE + this.totalFrames + tail;
       const ctx = new OfflineAudioContext(2, length, sr);
       const { nodes, fxe } = this._graphOn(ctx, ctx.destination, false, skipSlots);
-      this._applyAll(nodes, ctx);
-      fxe.forEach((e, n) => e.apply(this.fxs[n]));
-      await Promise.all(fxe.map((e) => e.ready()).concat(nodes.mastering.ready())); // plugins load asynchronously
-      let n = 0;
       const used = STRIPS.filter((s) => this._audible(s.id)).flatMap((s) => s.tracks).filter((i) => this.tracks[i]);
-      for (const i of used) {
-        const t = this.tracks[i];
-        const bytes = new Uint8Array(await t.file.slice(t.dataOffset, t.dataOffset + t.frames * t.bitsPerSample / 8).arrayBuffer());
-        const buf = ctx.createBuffer(1, t.frames, sr);
-        buf.copyToChannel(M.pcmToFloat(bytes, t.bitsPerSample, 1, 0), 0);
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-        const strip = STRIPS.find((s) => s.tracks.includes(i));
-        if (strip.stereo) src.connect(nodes.strips[strip.id].merger, 0, strip.tracks.indexOf(i)); else src.connect(nodes.strips[strip.id].input);
-        src.start(PRE / sr);
-        onProgress(0.15 * (++n / used.length), 'Reading tracks');
+      let out;
+      try {
+        this._applyAll(nodes, ctx);
+        fxe.forEach((e, n) => e.apply(this.fxs[n]));
+        await Promise.all(fxe.map((e) => e.ready()).concat(nodes.mastering.ready())); // plugins load asynchronously
+        let n = 0;
+        for (const i of used) {
+          const t = this.tracks[i];
+          const bytes = new Uint8Array(await t.file.slice(t.dataOffset, t.dataOffset + t.frames * t.bitsPerSample / 8).arrayBuffer());
+          const buf = ctx.createBuffer(1, t.frames, sr);
+          buf.copyToChannel(M.pcmToFloat(bytes, t.bitsPerSample, 1, 0), 0);
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          const strip = STRIPS.find((s) => s.tracks.includes(i));
+          if (strip.stereo) src.connect(nodes.strips[strip.id].merger, 0, strip.tracks.indexOf(i)); else src.connect(nodes.strips[strip.id].input);
+          src.start(PRE / sr);
+          onProgress(0.15 * (++n / used.length), 'Reading tracks');
+        }
+        // progress while rendering: pause the offline clock every 5 %
+        const step = length / sr / 20;
+        for (let k = 1; k < 20; k++) {
+          const at = k * step;
+          ctx.suspend(at).then(() => { onProgress(0.15 + 0.8 * at / (length / sr), 'Mixing'); ctx.resume(); });
+        }
+        out = await ctx.startRendering();
+        await new Promise((r) => setTimeout(r)); // let a plugin's error message come in
+        const failed = fxe.flatMap((e) => e.failed()).concat(nodes.mastering.failed());
+        if (failed.length) throw new Error(`${[...new Set(failed)].join(', ')} could not start, so this mix would not sound right. Close 12card, open it again and try once more.`);
+      } finally { // without this every render keeps its plugins in memory, until no new one can start
+        fxe.forEach((e) => e.dispose()); nodes.mastering.dispose();
       }
-      // progress while rendering: pause the offline clock every 5 %
-      const step = length / sr / 20;
-      for (let k = 1; k < 20; k++) {
-        const at = k * step;
-        ctx.suspend(at).then(() => { onProgress(0.15 + 0.8 * at / (length / sr), 'Mixing'); ctx.resume(); });
-      }
-      const out = await ctx.startRendering();
       const L = out.getChannelData(0), R = out.getChannelData(1);
       // trim: drop the lead-in, keep the song plus any effect tail that is still audible
       let end = length;
