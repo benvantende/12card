@@ -103,6 +103,27 @@ async def main():
         await pg.evaluate("app.player.setMix({ v: 1, mastering: { preset: 'tape', amount: 0.8 } })")
         st = await pg.evaluate("app.player._masterStack().map((s) => s.module).join()")
         check(st == "ButterComp2,ToTape6,ADClip8", f"an older mix with only a preset gets that preset's stack ({st})")
+        # a control that is a choice (ADClip8's Mode) has buttons; every control that moves in steps must be a choice or a switch
+        if await pg.locator('.ms-card.fold[data-slot="limit"]').count(): await pg.click('.ms-card.fold[data-slot="limit"]')
+        mode = '.ms-card[data-slot="limit"] .pk-choice button'
+        await pg.click(mode + ':has-text("Clips")')
+        got = "[document.querySelector('.pk-choice .sel').textContent, app.player.mastering.stack.limit.values.Mode, document.querySelectorAll('.ms-card[data-slot=limit] .pk').length]"
+        m1 = await pg.evaluate(got); await pg.keyboard.press("ArrowRight"); m2 = await pg.evaluate(got)
+        check(m1[0] == "Clips" and m2[0] == "Afterburner" and m1[2] == 2 and await pg.evaluate("document.activeElement.textContent") == "Afterburner", f"Mode of ADClip8: buttons, and the arrow keys ({m1}, {m2})")
+        odd = await pg.evaluate("""async () => { const bad = [];
+          for (const p of Plug.list()) { const x = await Plug.prepareDisplay(p.id);
+            const own = (i, v) => { x.setParam(i, v); const m = new Uint8Array(x.memory.buffer); let a = x.paramDisplay(i), s = ''; while (m[a]) s += String.fromCharCode(m[a++]); return s.trim(); };
+            p.params.forEach((q, i) => {
+              const texts = new Set(); for (let k = 0; k <= 400; k++) texts.add(x ? own(i, k / 400) : Plug.display(p.id, i, k / 400));
+              if (texts.size <= 20 && !q.options && !(q.faust && q.faust.bool)) bad.push(p.id + ' ' + q.name);
+              if (q.options) { if (texts.size !== q.options.length) bad.push(p.id + ' ' + q.name + ': other number of choices');
+                const names = [...texts]; // in order, as the plugin spells them (Afterbr, Apothes)
+                q.options.forEach((o, k) => { if (o[0].slice(0, 5) !== names[k].slice(0, 5)) bad.push(p.id + ' choice ' + o[0] + ' is ' + names[k]);
+                  if (own(i, Plug.choiceValue(q, k)) !== names[k]) bad.push(p.id + ' value for ' + o[0]); });
+                for (let k = 0; k <= 400; k++) if (Plug.choice(q, k / 400) !== names.indexOf(own(i, k / 400))) { bad.push(p.id + ' ' + q.name + ' at ' + k / 400); break; } }
+            }); }
+          return bad; }""")
+        check(not odd, f"no control with a few fixed settings is a knob, and the choices match the plugin {odd}")
         await pg.keyboard.press("Escape")
         check(await pg.is_hidden("#mstStack"), "Esc closes the stack")
         await pg.keyboard.press("m")

@@ -212,7 +212,11 @@
     const n = q.log ? q.min * Math.pow(q.max / q.min, v) : q.min + v * (q.max - q.min);
     return q.int ? Math.round(n) : n;
   }
+  /** Which of its choices a control with "options" is on (the plugin divides 0…1 into equal parts), and the value for one. */
+  const choice = (q, v) => Math.floor(v * (q.options.length - 0.001));
+  const choiceValue = (q, k) => k / (q.options.length - 1);
   function display(id, i, v) {
+    if (get(id).params[i].options) return get(id).params[i].options[choice(get(id).params[i], v)][0];
     const q = get(id).params[i].faust;
     if (q) {
       if (q.bool) return v >= 0.5 ? 'On' : 'Off';
@@ -230,5 +234,5 @@
     return (s.trim() + (label ? ' ' + label : '')).trim();
   }
 
-  root.Plug = { list, get, effect, valuesOf, defaults, prepareDisplay, display, real };
+  root.Plug = { list, get, effect, valuesOf, defaults, prepareDisplay, display, real, choice, choiceValue };
 })(self);

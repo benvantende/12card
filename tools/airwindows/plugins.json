@@ -145,6 +145,44 @@
     "name": "ADClip8",
     "kind": "Limit",
     "description": "A clipper that catches the peaks so the mix can be louder without going over. Boost drives into it, Ceiling sets the top, Mode lets you hear what it does.",
+    "params": {
+      "Mode": {
+        "options": [
+          [
+            "Normal",
+            "The clipper as it is: Boost makes it louder, the peaks stop at Ceiling."
+          ],
+          [
+            "Atten",
+            "The same sound with the Boost taken off again, so you compare at the same loudness."
+          ],
+          [
+            "Clips",
+            "Only what is cut off, to hear how much you lose. For listening, not for the final mix."
+          ],
+          [
+            "Afterburner",
+            "Clips in more steps, for a little more loudness."
+          ],
+          [
+            "Explode",
+            "A step louder than Afterburner."
+          ],
+          [
+            "Nuke",
+            "A step louder than Explode."
+          ],
+          [
+            "Apocalypse",
+            "A step louder than Nuke."
+          ],
+          [
+            "Apotheosis",
+            "The loudest one."
+          ]
+        ]
+      }
+    },
     "main": 0,
     "use": [
       "master"

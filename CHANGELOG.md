@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **ADClip8's Mode** (mastering, Limit) is a row of buttons with a short explanation each, instead of a knob with eight hidden positions.
+- **Groups** have new colours that fit the app: ice blue, violet and sand (were pink, teal and yellow). Their names on the Multitrack bar are dark boxes with a glowing light, like the strip numbers.
+- **Track overview, much faster:** a rough shape of every track appears within moments and gets sharper while the rest is read (a 370 MB song on a card: 0.3 s instead of 5.6 s, complete after 3.5 s). Songs opened before are drawn at once; the browser remembers their outlines and checks them against the card. Until there is something to show, a light passes over the lanes; the tracks then come in light grey and turn green.
 - **Mastering stack:** the chain is now a signal path under the title bar. The line runs through a ring where a slot is on, filled and brighter by how much it does (AMOUNT included), and around the slots that are off; the open card's name is bold with a glow. Click a name to open its card. Folded cards fill up by the same amount.
 - The version next to the name shows the full build number (v1.2.0-b8); before, every test build just said v1.2.0.
 - **FX 1 plugin windows:** every plugin has its own picture that follows its controls (the notches of the phaser, the room of Chamber2, the echoes of the delays, the reels of ToTape6 …), between an IN and an OUT meter with the real FX 1 signal. A colour per kind of plugin, a big knob for the main control, and a switch for Stone Phaser's Color. The windows are taller; all twelve still have one size. The pictures are simplified: they show what a control does.

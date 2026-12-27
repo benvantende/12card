@@ -60,6 +60,31 @@ async def main():
             if len(errors) > before: stuck.append(f"{i}: {errors[-1]}")
         check(pressed > 15 and not stuck, f"{pressed} buttons pressed, each without an error {stuck}")
 
+        # the track overview: remembered outlines come back at once, but not when the sound is another one
+        r = await pg.evaluate('''async () => {
+          const make = (from, to) => { const a = new Uint8Array(3 * 441000); for (let i = from; i < to; i++) { a[3 * i + 1] = i * 7; a[3 * i + 2] = (i % 100) - 50; } return a; };
+          const track = (a) => ({ file: new File([a], 'OUTLINE.wav', { lastModified: 5 }), dataOffset: 0, frames: 441000, bitsPerSample: 24, sampleRate: 44100 });
+          const el = document.createElement('div'); el.style.cssText = 'width:600px;height:100px'; document.body.append(el);
+          const P = { tracks: [], duration: 10, position: 0, sampleRate: 44100, mode: 'multi' };
+          const T = new TrackMap(el, P, [{ id: '1', tracks: [0] }]), out = [];
+          // half A, half B, then two short sounds that the first slices miss (between points 7 and 22 of 240)
+          for (const a of [make(0, 220000), make(0, 220000), make(220000, 441000), make(22000, 30000), make(50000, 60000)]) {
+            P.tracks = [track(a)];
+            const p = T.show({}, []), atOnce = !!T.levels[0], waiting = !T.wait.hidden;
+            await p; out.push([atOnce, waiting, !T.wait.hidden, T.levels[0].findIndex((v) => v > 0.3), T.levels[0].findLastIndex((v) => v > 0.3)]);
+          }
+          // the colour in the middle of a loud track: grey when it has just been read, green a second later
+          localStorage.removeItem('tmm.outlines');
+          const px = () => { const c = el.querySelector('canvas'), d = c.getContext('2d').getImageData(200, 57, 1, 1).data; return [d[0], d[1], d[2]]; };
+          const a = make(0, 441000); a[9] = 1; const t = track(a); t.file = new File([a], 'NEW.wav', { lastModified: 6 });
+          P.tracks = [t]; await T.show({}, []); const c0 = px(); await new Promise((r) => setTimeout(r, 1200)); window.__fade = [c0, px()];
+          el.remove(); return out; }''')
+        fade = await pg.evaluate("window.__fade")
+        check(max(fade[0]) - min(fade[0]) < 60 < fade[1][1] - fade[1][0], f"overview: a new track comes in light grey and turns green {fade}")
+        check(not r[0][0] and r[0][1] and not r[0][2], f"overview: the moving placeholder shows until there is an outline {r[0]}")
+        check(r[1][0] and r[1][3:] == r[0][3:], f"overview: a known track is drawn at once {r[1]}")
+        check(r[2][3] > 110 and r[3][4] < 20 and 24 < r[4][3] < 30, f"overview: same name, size and date but another sound is read again {r[2:]}")
+
         # shortcuts
         await pg.evaluate("app.player.stop()")
         for k in ["m", "]", "[", "Escape", " ", " ", "ArrowRight", "ArrowLeft", "Home"]:

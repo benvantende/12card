@@ -2,66 +2,122 @@
  * trackmap.js — an overview of the song above the console: one lane per channel strip, showing where each
  * track has sound, the marks, and the play position. Click or drag to jump.
  *
- * The level outline is made without reading whole tracks: for each of a few hundred points along the song it
- * reads a short slice (1024 samples) of every track file and measures its level. That's about 2 MB per song,
- * so even long songs are drawn in a moment. Outlines are kept per song file until the file changes.
+ * The level outline is made without reading whole tracks. An SD card needs about 1 ms per read, however small and
+ * in whatever order, so the number of reads is what counts:
+ * - long tracks: a short slice at each of POINTS places along the track; first a few of them for every track, then
+ *   more in between, so there is a rough shape at once that gets sharper;
+ * - short tracks (up to WHOLE bytes) in one go, which is faster than all those slices.
+ * Outlines are remembered in this browser. A remembered one is shown at once and checked against the first few
+ * slices (a fingerprint of their bytes): swapping two tracks keeps name, size and date the same, but not the sound.
  */
 (function (root) {
   'use strict';
 
-  const POINTS = 480, WIN = 1024, FLOOR_DB = -60;
-  const cache = new Map(); // key: track file name + size + modified time → Float32Array of 0…1 levels
+  const POINTS = 240, WIN = 1024, SLICE = 2 * WIN, FLOOR_DB = -60, WHOLE = 6e6;
+  const STAGES = [15, 5, 1].map((step, i, all) => Array.from({ length: POINTS }, (_, p) => p)   // 16, 48, then all 240 points
+    .filter((p) => p % step === step >> 1 && !all.slice(0, i).some((s) => p % s === s >> 1)));
+  const STORE = 'tmm.outlines', KEEP = 600; // tracks remembered: about 0.2 MB
+  const GREY = '#c9d1d9', FADE = 900; // a track that had to be read comes in light grey and turns to its own colour (ms)
+  const calm = () => !!root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /**
-   * cancelled(): true when another song was opened meanwhile; reading stops then. Reads go 8 at a time per
-   * track, so flicking through songs never piles up thousands of file reads (that can make the browser
-   * give up and leave a black window).
-   */
-  async function trackLevels(t, cancelled = () => false) {
-    const key = `${t.file.name}|${t.file.size}|${t.file.lastModified}`;
-    if (cache.has(key)) return cache.get(key);
-    const B = t.bitsPerSample / 8, out = new Float32Array(POINTS);
-    const readPoint = (p) => {
-      const frame = Math.floor(((p + 0.5) / POINTS) * t.frames - WIN / 2);
-      const start = t.dataOffset + Math.max(0, Math.min(t.frames - WIN, frame)) * B;
-      return t.file.slice(start, start + WIN * B).arrayBuffer().then((buf) => {
-        const b = new Uint8Array(buf), n = Math.floor(b.length / B);
-        let sum = 0;
-        for (let i = 0; i < n; i++) {
-          const o = i * B;
-          let v;
-          if (B === 2) v = ((b[o] | (b[o + 1] << 8)) << 16 >> 16) / 32768;
-          else if (B === 3) v = ((b[o] | (b[o + 1] << 8) | (b[o + 2] << 16)) << 8 >> 8) / 8388608;
-          else v = 0;
-          sum += v * v;
-        }
-        const rms = n ? Math.sqrt(sum / n) : 0;
-        const db = rms > 0 ? 20 * Math.log10(rms) : FLOOR_DB;
-        out[p] = Math.max(0, Math.min(1, (db - FLOOR_DB) / -FLOOR_DB));
-      });
-    };
-    for (let p = 0; p < POINTS; p += 8) {
-      if (cancelled()) return null;
-      const batch = [];
-      for (let q = p; q < Math.min(POINTS, p + 8); q++) batch.push(readPoint(q));
-      await Promise.all(batch);
+  /** The level (0…1 on a dB scale) of n samples from byte o: the loudest of its windows of WIN samples. */
+  function levelOf(b, o, n, B) {
+    let top = 0;
+    for (let w = 0; w < n; w += WIN) {
+      const m = Math.min(WIN, n - w);
+      let sum = 0;
+      for (let i = 0, k = o + w * B; i < m; i++, k += B) {
+        const v = B === 2 ? ((b[k] | (b[k + 1] << 8)) << 16 >> 16) / 32768 : B === 3 ? ((b[k] | (b[k + 1] << 8) | (b[k + 2] << 16)) << 8 >> 8) / 8388608 : 0;
+        sum += v * v;
+      }
+      top = Math.max(top, sum / m);
     }
-    // each point is a short sample of the track: smooth them (peak of the neighbours, then averaged) into an outline
-    const pk = out.map((v, i) => Math.max(out[i - 1] || 0, v, out[i + 1] || 0));
-    const sm = pk.map((v, i) => ((pk[i - 1] ?? v) + 2 * v + (pk[i + 1] ?? v)) / 4);
-    cache.set(key, sm);
-    return sm;
+    const db = top > 0 ? 10 * Math.log10(top) : FLOOR_DB;
+    return Math.max(0, Math.min(1, (db - FLOOR_DB) / -FLOOR_DB));
+  }
+
+  // remembered outlines: { key: [fingerprint, levels as text (one character per point)] }, the last used at the end
+  let saved = null;
+  const memory = () => {
+    if (!saved) { try { saved = new Map(JSON.parse(localStorage.getItem(STORE) || '[]')); } catch (e) { saved = new Map(); } }
+    return saved;
+  };
+  const pack = (raw) => Array.from(raw, (v) => String.fromCharCode(40 + Math.round(v * 80))).join('').replace(/\\/g, ']');
+  const unpack = (str) => Float32Array.from(str, (c) => (c.charCodeAt(0) - 40) / 80);
+  function remember(key, print, raw) {
+    const m = memory();
+    m.delete(key); m.set(key, [print, pack(raw)]);
+    while (m.size > KEEP) m.delete(m.keys().next().value);
+  }
+  function store() { try { localStorage.setItem(STORE, JSON.stringify([...memory()])); } catch (e) { /* storage off or full: only for this session */ } }
+
+  /** One track's outline while it is being read. raw: the level per point, -1 = not read yet. */
+  class Outline {
+    constructor(t) {
+      this.t = t; this.B = t.bitsPerSample / 8;
+      this.key = `${t.file.name}|${t.file.size}|${t.file.lastModified}`;
+      this.raw = new Float32Array(POINTS).fill(-1); this.print = 0x811c9dc5; this.done = false;
+      const m = memory().get(this.key);
+      this.shown = m && m[1].length === POINTS ? this.shape(unpack(m[1])) : null;
+    }
+    start(p) { return Math.max(0, Math.min(this.t.frames - SLICE, Math.floor(((p + 0.5) / POINTS) * this.t.frames - SLICE / 2))); }
+
+    /** Read one stage of the points, 16 reads at a time; false when another song was opened meanwhile. */
+    async read(stage, cancelled) {
+      const { t, B } = this, todo = STAGES[stage], first = [];
+      for (let i = 0; i < todo.length; i += 16) {
+        if (cancelled()) return false;
+        await Promise.all(todo.slice(i, i + 16).map(async (p, j) => {
+          const from = t.dataOffset + this.start(p) * B;
+          const b = new Uint8Array(await t.file.slice(from, from + Math.min(SLICE, t.frames) * B).arrayBuffer());
+          this.raw[p] = levelOf(b, 0, Math.floor(b.length / B), B);
+          if (stage === 0) first[i + j] = b;
+        }));
+      }
+      if (stage === 0) {
+        let sound = false;
+        for (const b of first) for (let i = 0; i < b.length; i++) { this.print = Math.imul(this.print ^ b[i], 0x01000193); if (b[i]) sound = true; }
+        if (!sound) this.print = 0;                     // only silence in these slices: that says nothing, so read on
+        const m = memory().get(this.key);
+        if (this.shown && sound && m && m[0] === this.print) { this.done = true; remember(this.key, this.print, unpack(m[1])); return true; } // still the same sound
+      }
+      if (stage === STAGES.length - 1) this.finish(); else this.shown = this.shape(this.raw);
+      return true;
+    }
+
+    /** Read a short track in one go. */
+    async readWhole() {
+      const { t, B } = this, b = new Uint8Array(await t.file.slice(t.dataOffset, t.dataOffset + t.frames * B).arrayBuffer());
+      const n = Math.min(SLICE, Math.floor(b.length / B));
+      for (let p = 0; p < POINTS; p++) this.raw[p] = levelOf(b, this.start(p) * B, n, B);
+      this.finish();
+    }
+    get short() { return this.t.frames * this.B <= WHOLE; }
+    finish() { this.done = true; this.shown = this.shape(this.raw); remember(this.key, this.print, this.raw); }
+
+    /** The outline to draw: points not read yet lie on a line between their neighbours, then it is smoothed a little. */
+    shape(raw) {
+      const v = Float32Array.from(raw);
+      for (let p = 0, last = -1; p <= POINTS; p++) {
+        if (p < POINTS && v[p] < 0) continue;
+        const a = last < 0 ? v[p] : v[last], b = p === POINTS ? a : v[p];
+        for (let q = last + 1; q < p; q++) v[q] = a + (b - a) * (last < 0 ? 1 : (q - last) / (p - last));
+        last = p;
+      }
+      return v.map((x, i) => ((v[i - 1] ?? x) + 2 * x + (v[i + 1] ?? x)) / 4);
+    }
   }
 
   class TrackMap {
     /** el: the container; player: the Player; strips: Player.STRIPS. */
     constructor(el, player, strips) {
       this.el = el; this.player = player; this.strips = strips;
-      this.el.innerHTML = '<canvas></canvas><div class="tm-head" aria-hidden="true"></div><div class="tm-hover" aria-hidden="true"></div><div class="tm-note"></div>';
+      this.el.innerHTML = '<canvas></canvas><div class="tm-head" aria-hidden="true"></div><div class="tm-wait" aria-hidden="true" hidden></div><div class="tm-hover" aria-hidden="true"></div><div class="tm-note" hidden></div>';
       this.canvas = el.querySelector('canvas');
       this.head = el.querySelector('.tm-head');
       this.hover = el.querySelector('.tm-hover');
       this.note = el.querySelector('.tm-note');
+      this.wait = el.querySelector('.tm-wait');       // a light that passes over the lanes while there is nothing to see yet
       this.levels = null; this.song = null; this.marks = []; this.token = 0; this.trim = null;
       this.labelW = 40;
       new ResizeObserver(() => this.draw()).observe(el);
@@ -110,17 +166,33 @@
       this.song = song; this.marks = marks || []; this.levels = null;
       this.note.textContent = 'Reading the tracks…'; this.note.hidden = false;
       this.draw();
-      const tracks = this.player.tracks || [];
-      const cancelled = () => token !== this.token;
-      const lv = [];
-      for (const t of tracks) {                          // one track after the other
-        if (cancelled()) return;                         // another song was opened meanwhile
-        lv.push(t ? await trackLevels(t, cancelled).catch(() => null) : null);
+      const outlines = (this.player.tracks || []).map((t) => (t ? new Outline(t) : null)), all = outlines.filter(Boolean);
+      const cancelled = () => token !== this.token;     // another song was opened meanwhile
+      this.born = [];                                   // per track: when its first shape came in (none: it was there at once)
+      const show = () => {
+        outlines.forEach((o, i) => { if (this.levels && o && o.shown && !this.levels[i] && !calm()) this.born[i] = performance.now(); });
+        this.levels = outlines.map((o) => o && o.shown);
+        this.wait.hidden = !all.some((o) => !o.shown);
+        this.draw();
+      };
+      show();
+      const safely = async (o, f) => { try { return await f(); } catch (e) { o.done = true; return true; } }; // a file that can't be read: an empty lane
+      for (let stage = 0; stage < STAGES.length; stage++) {
+        for (const o of all) {
+          if (cancelled()) return;
+          if (o.done) continue;
+          if (await safely(o, () => (stage > 0 && o.short ? o.readWhole() : o.read(stage, cancelled))) === false || cancelled()) return;
+          show();
+        }
       }
-      if (cancelled()) return;
-      this.levels = lv;
-      this.note.hidden = true;
-      this.draw();
+      this.wait.hidden = this.note.hidden = true;
+      store();
+    }
+
+    /** How far a strip's colour has come: 0 = light grey, 1 = its own colour. */
+    colourOf(s) {
+      const born = Math.max(...s.tracks.map((t) => (this.born && this.born[t]) || -Infinity));
+      return Math.min(1, (performance.now() - born) / FADE);
     }
 
     setMarks(marks) { this.marks = marks || []; this.draw(); }
@@ -171,6 +243,7 @@
         g.beginPath(); g.moveTo(x - 4, 2); g.lineTo(x + 4, 2); g.lineTo(x, 9); g.closePath(); g.fill();
       }
       // lanes
+      let fading = false;
       this.strips.forEach((s, i) => {
         const y = top + i * laneH, mid = y + laneH / 2;
         const lit = mainMode ? s.mixRec : (!s.mixRec || audible(s)) && audible(s);
@@ -184,9 +257,18 @@
         g.fillStyle = line; g.fillRect(x0, Math.round(y + laneH) - 0.5, x1 - x0, 1);
         if (!this.levels) return;
         const lv = s.tracks.map((t) => this.levels[t]).filter(Boolean);
-        if (!lv.length) return;
+        if (!lv.length) {                               // nothing read yet: a quiet bar where the track will be
+          const len = Math.max(0, ...s.tracks.map((t) => (P.tracks[t] ? P.tracks[t].frames / P.sampleRate : 0)));
+          if (!len || !dur || this.wait.hidden) return;
+          g.fillStyle = GREY; g.globalAlpha = 0.22;
+          g.fillRect(x0, mid - 1.5, (len / dur) * (x1 - x0), 3);
+          g.globalAlpha = 1;
+          return;
+        }
         const amp = laneH / 2 - 1.5;
+        const own = this.colourOf(s);
         g.fillStyle = colr; g.globalAlpha = lit ? 0.85 : 0.22;
+        if (own < 1) { g.fillStyle = `color-mix(in srgb, ${colr} ${Math.round(own * own * 100)}%, ${GREY})`; fading = true; }
         g.beginPath();
         const n = POINTS;
         const frames = s.tracks.map((t) => (P.tracks[t] ? P.tracks[t].frames : 0)).reduce((a, b) => Math.max(a, b), 0);
@@ -215,6 +297,7 @@
         }
       }
       this.tick(true);
+      if (fading && !this.fadeId) this.fadeId = requestAnimationFrame(() => { this.fadeId = 0; this.draw(); });
     }
 
     /** Move the play-position line (called from the app's animation loop). */

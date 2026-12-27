@@ -2500,6 +2500,9 @@
   // ---------- the mastering stack: a row of cards, one per slot (like the xd500 panel) ----------
   const ms = { open: false, cards: new Set(['tone']) };
   const RING_C = 2 * Math.PI * 22;
+  /** A control that is a choice between a few named settings: a button for each. */
+  const choiceButtons = (q, i, on) => `<div class="pk-choice" role="radiogroup" aria-label="${esc(q.show || q.name)}" data-i="${i}"><span class="pk-name">${esc(q.show || q.name)}</span>
+      ${q.options.map(([name, hint], k) => `<button type="button" class="ms-mod" role="radio" data-k="${k}"${on ? '' : ' disabled'} title="${esc(hint)}">${esc(name)}</button>`).join('')}</div>`;
   const ringKnob = (q, i, cls) => `<div class="pk-cell">
       <div class="pk-head"><span class="pk-name">${esc(q.show || q.name)}</span></div>
       <div class="pk${cls}" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="1" data-i="${i}" aria-label="${esc(q.show || q.name)}" ${q.hint ? `title="${esc(q.hint)}"` : ''}>
@@ -2598,7 +2601,7 @@
             <button type="button" class="ms-fold" data-act="fold" title="Fold this card" aria-label="Fold">‹</button>
           </div>
           <div class="ms-mods" role="radiogroup" aria-label="${esc(sl.name)} module">${sl.modules.map((id) => `<button type="button" class="ms-mod${id === st.module ? ' sel' : ''}" data-act="module" data-mod="${id}" role="radio" aria-checked="${id === st.module}"${st.on ? '' : ' disabled'} title="${esc(window.Plug.get(id).description || '')}">${esc(window.Plug.get(id).name)}</button>`).join('')}</div>
-          <div class="ms-knobs"${st.on ? '' : ' inert title="Switch the slot on to use its controls"'}>${pl.params.length ? pl.params.map((q, i) => ringKnob(q, i, UTIL_PARAM.test(q.show || q.name) ? ' util' : '')).join('') : '<p class="ms-none">No controls: it just works.</p>'}</div>
+          <div class="ms-knobs"${st.on ? '' : ' inert title="Switch the slot on to use its controls"'}>${pl.params.length ? pl.params.map((q, i) => (q.options ? choiceButtons(q, i, st.on) : ringKnob(q, i, UTIL_PARAM.test(q.show || q.name) ? ' util' : ''))).join('') : '<p class="ms-none">No controls: it just works.</p>'}</div>
           <p class="ms-desc">${esc(pl.description || '')}</p>
         </div>`;
       }).join('');
@@ -2610,6 +2613,10 @@
         const i = +el.dataset.i, q = pl.params[i];
         const def = Object.assign(window.Plug.defaults(pl.id), (sl.defaults || {})[pl.id] || {})[q.name];
         setRing(el, v[q.name], window.Plug.display(pl.id, i, v[q.name]), def);
+      });
+      card.querySelectorAll('.pk-choice').forEach((el) => {
+        const q = pl.params[+el.dataset.i], k = window.Plug.choice(q, v[q.name]);
+        el.querySelectorAll('button').forEach((b, j) => { b.classList.toggle('sel', j === k); b.setAttribute('aria-checked', String(j === k)); b.tabIndex = j === k ? 0 : -1; });
       });
     });
     renderChain();
@@ -2626,12 +2633,18 @@
     const wrap = $('msCards');
     let kd = null;
     const knobVal = (el) => { const card = el.closest('.ms-card'), sl = slotCfg(card.dataset.slot); return slotVals(sl)[window.Plug.get(player.mastering.stack[sl.id].module).params[+el.dataset.i].name]; };
+    const pickChoice = (b) => {
+      const card = b.closest('.ms-card'), i = +b.parentElement.dataset.i, q = window.Plug.get(player.mastering.stack[card.dataset.slot].module).params[i];
+      stackKnobSet(card, i, window.Plug.choiceValue(q, +b.dataset.k));
+    };
     wrap.addEventListener('click', (e) => {
       const card = e.target.closest('.ms-card'); if (!card) return;
       const id = card.dataset.slot, act = e.target.closest('[data-act]');
       if (card.classList.contains('fold')) {
         openSlotCard(id, e); return;
       }
+      const opt = e.target.closest('.pk-choice button');
+      if (opt) { pickChoice(opt); return; }
       if (!act) return;
       if (act.dataset.act === 'fold') { ms.cards.delete(id); renderStack(); }
       else if (act.dataset.act === 'power') { player.setMasterSlot(id, { on: !player.mastering.stack[id].on }); renderMastering(); }
@@ -2640,6 +2653,12 @@
     wrap.addEventListener('keydown', (e) => {
       const card = e.target.closest('.ms-card.fold');
       if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); card.click(); return; }
+      const opt = e.target.closest('.pk-choice button');
+      if (opt) { // the arrows go to the next or previous choice
+        const to = /^Arrow(Right|Down)$/.test(e.key) ? opt.nextElementSibling : /^Arrow(Left|Up)$/.test(e.key) ? opt.previousElementSibling : null;
+        if (/^Arrow/.test(e.key)) { e.preventDefault(); if (to && to.matches('button')) { pickChoice(to); to.focus(); } }
+        return;
+      }
       const el = e.target.closest('.pk'); if (!el) return;
       const dir = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -1 : 0;
       if (dir) { e.preventDefault(); stackKnobSet(el.closest('.ms-card'), +el.dataset.i, knobVal(el) + dir * (e.shiftKey ? 0.05 : 0.01)); }
