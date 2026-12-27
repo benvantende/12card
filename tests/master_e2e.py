@@ -46,6 +46,18 @@ async def main():
         fold = await pg.inner_text('#msCards .ms-card[data-slot="glue"] .ms-vert')
         check("GLUE" in fold and "ButterComp2" in fold and "Compress" in fold, f"a folded card shows slot, module and values ({fold})")
         await pg.screenshot(path="/tmp/stack1.png")
+        # the chain under the title bar: which slots are on, how much they do, which card is open
+        CH = "[...document.querySelectorAll('#msChain .ms-node')].map((e) => [e.dataset.slot, e.classList.contains('on'), e.classList.contains('open'), +e.style.getPropertyValue('--much')])"
+        ch = await pg.evaluate(CH)
+        check([c[0] for c in ch if c[1]] == ["tone", "glue", "limit"] and [c[0] for c in ch if c[2]] == ["tone"], f"the chain shows Punch: Tone, Glue and Limit on, Tone open {ch}")
+        check(ch[2][3] > ch[5][3] > 0 and ch[1][3] == ch[3][3] == ch[4][3] == 0, "more Compress than Boost: Glue is brighter than Limit; slots that are off are empty")
+        await pg.click('#msChain .ms-node[data-slot="width"]')
+        check(await pg.evaluate("[...document.querySelectorAll('#msCards .ms-card.open')].map((c) => c.dataset.slot).join()") == "width" and [c[0] for c in await pg.evaluate(CH) if c[2]] == ["width"], "clicking a name in the chain opens its card and marks it")
+        amt = await pg.evaluate("app.player.mastering.amount")
+        await pg.evaluate("(() => { const a = document.getElementById('mstAmount'); a.value = 0.25; a.dispatchEvent(new Event('input', { bubbles: true })); })()")
+        half = (await pg.evaluate(CH))[2][3]
+        check(abs(half - ch[2][3] / 2) < 0.01, f"AMOUNT at 25%: the chain shows less too ({half} of {ch[2][3]})")
+        await pg.evaluate("(v) => { const a = document.getElementById('mstAmount'); a.value = v; a.dispatchEvent(new Event('input', { bubbles: true })); }", amt)
         await pg.click('#msCards .ms-card[data-slot="glue"]')
         check(await pg.evaluate("[...document.querySelectorAll('#msCards .ms-card.open')].map((c) => c.dataset.slot).join()") == "glue", "clicking a folded card opens it and folds the others")
         await pg.click('#msCards .ms-card[data-slot="limit"]', modifiers=["Shift"])

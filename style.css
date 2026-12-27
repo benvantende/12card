@@ -740,7 +740,27 @@ dialog h3 { margin: 0 0 12px; }
 .ms-bar { display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 7%, var(--panel)); font-size: 12px; }
 .ms-bar b { color: var(--accent); letter-spacing: 1px; font-size: 12px; }
 .ms-preset { color: var(--text); font-weight: 600; }
-.ms-flow { flex: 1; color: var(--muted); font-size: 11px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the chain: through a ring where a slot is on (filled and brighter by --much, 0…1), around it where it is off; the open card's name glows */
+.ms-chain { flex: none; display: flex; padding: 8px 10px 0; background: color-mix(in srgb, var(--panel) 50%, var(--bg)); border-bottom: 1px solid var(--line); }
+.ms-node { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 0 9px; border: 0; border-radius: 8px 8px 0 0; background: none; cursor: pointer; --lit: color-mix(in srgb, #7ab2ff calc(var(--much) * 100%), #3460a4); }
+.ms-node:hover { background: var(--panel-2); }
+.ms-node:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ms-bar + .ms-chain b { font-size: 13px; line-height: 17px; font-weight: 400; color: var(--muted); }
+.ms-chain .ms-node.on b { font-weight: 600; color: color-mix(in srgb, #d6e7ff calc(var(--much) * 100%), #6892d0); }
+.ms-chain .ms-node.open b { font-weight: 800; color: var(--text); text-shadow: 0 0 9px color-mix(in srgb, var(--text) 55%, transparent); }
+.ms-chain .ms-node.open.on b { color: color-mix(in srgb, #d6e7ff calc(var(--much) * 100%), #8db4ee); text-shadow: 0 0 10px var(--accent); }
+.ms-node.open { background: var(--panel-2); box-shadow: inset 0 -3px 0 var(--muted); }
+.ms-node.open.on { background: color-mix(in srgb, var(--accent) 20%, var(--panel)); box-shadow: inset 0 -3px 0 var(--accent); }
+.ms-node svg { display: block; width: 100%; height: 40px; fill: none; stroke-width: 2; }
+.ms-node .mc-ring { position: absolute; top: 28px; left: 50%; width: 40px; margin-left: -20px; }
+.mc-around, .mc-dot { stroke: #59626c; }
+.mc-through { stroke: color-mix(in srgb, var(--accent) 65%, var(--line)); display: none; }
+.mc-rail { stroke: #2c4263; stroke-width: 5; fill: var(--panel); display: none; }
+.mc-much { stroke: var(--lit); stroke-width: 5; display: none; }
+.ms-node.on :is(.mc-through, .mc-rail, .mc-much) { display: inline; }
+.ms-node.on :is(.mc-around, .mc-dot) { display: none; }
+.ms-node > span { max-width: 100%; padding: 0 4px; font: 11px/15px "JetBrains Mono", "IBM Plex Mono", "Fira Code", "SF Mono", ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace; letter-spacing: -.2px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ms-node.on > span { color: #c3cad2; }
 .ms-bar .btn.small { margin-left: 0; }
 .ms-cards { flex: 1; display: flex; gap: 8px; padding: 10px; min-height: 0; overflow-x: auto; }
 .ms-card { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-height: 0; }
@@ -748,7 +768,12 @@ dialog h3 { margin: 0 0 12px; }
 .ms-card.fold { flex: none; width: 44px; position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; padding-top: 12px; }
 .ms-card.fold:hover, .ms-card.fold:focus-visible { background: color-mix(in srgb, var(--knob-fx) 7%, var(--panel)); outline: none; }
 .ms-led { width: 7px; height: 7px; border-radius: 50%; background: var(--line); flex: none; }
-.ms-card.on .ms-led { background: var(--knob-fx); box-shadow: 0 0 6px color-mix(in srgb, var(--knob-fx) 70%, transparent); }
+.ms-card.on { --lit: color-mix(in srgb, #7ab2ff calc(var(--much, 0) * 100%), #3460a4); }
+.ms-card.fold { overflow: hidden; }
+.ms-card.on .ms-led { background: var(--lit); box-shadow: 0 0 calc(4px + 8px * var(--much, 0)) var(--lit); }
+.ms-led, .ms-vert { position: relative; }
+.ms-level { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--much, 0) * 100%); background: color-mix(in srgb, var(--accent) 22%, var(--panel)); } /* a folded card fills up by how much it does */
+.ms-card.on.fold .ms-vert { color: #c3cad2; }
 .ms-vert { writing-mode: vertical-rl; transform: rotate(180deg); margin-top: 12px; font-size: 11px; color: var(--muted); white-space: nowrap; letter-spacing: .3px; font-family: "JetBrains Mono", "IBM Plex Mono", "Fira Code", "SF Mono", ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace; }
 .ms-vert b { color: var(--text); letter-spacing: 1px; font-family: inherit; }
 .ms-card.open { flex: 1 1 0; min-width: 250px; max-width: 520px; display: flex; flex-direction: column; padding: 10px 12px; font-family: "JetBrains Mono", "IBM Plex Mono", "Fira Code", "SF Mono", ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace; }

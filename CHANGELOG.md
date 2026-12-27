@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Mastering stack:** the chain is now a signal path under the title bar. The line runs through a ring where a slot is on, filled and brighter by how much it does (AMOUNT included), and around the slots that are off; the open card's name is bold with a glow. Click a name to open its card. Folded cards fill up by the same amount.
 - The version next to the name shows the full build number (v1.2.0-b8); before, every test build just said v1.2.0.
 - **FX 1 plugin windows:** every plugin has its own picture that follows its controls (the notches of the phaser, the room of Chamber2, the echoes of the delays, the reels of ToTape6 …), between an IN and an OUT meter with the real FX 1 signal. A colour per kind of plugin, a big knob for the main control, and a switch for Stone Phaser's Color. The windows are taller; all twelve still have one size. The pictures are simplified: they show what a control does.
 - SmoothDelay's Interpolation is called Glide in the window. Stepping to an Airwindows plugin now shows its own units (ToTape6: dB).

@@ -2526,6 +2526,49 @@
     const v = slotVals(sl);
     return p.params.slice(0, 2).map((q, i) => `${q.show || q.name} ${window.Plug.display(p.id, i, v[q.name])}`).join(' · ') || 'on';
   }
+  // How much a slot does, for the chain: the control that counts per module. 'mid': these do nothing in the middle,
+  // so the distance from it counts (the largest one). A module that isn't listed uses its main control.
+  const MUCH = {
+    Baxandall2: { mid: ['Treble', 'Bass'] }, Air3: { mid: ['Air', 'Gnd'] }, Wider: { mid: ['Width', 'Center'] },
+    Weight: { by: ['Weight'] }, Chamber2: { by: ['Wet'] }, Galactic: { by: ['Dry/Wet'] },
+    ButterComp2: { by: ['Compress'] }, Pressure5: { by: ['Pressre'] }, ToTape6: { by: ['Soften', 'Head B'] }, ADClip8: { by: ['Boost'] },
+  };
+  /** A slot's strength 0…1 (as drawn: the root, so a small setting shows too) and the control it comes from. */
+  function slotMuch(sl) {
+    const st = player.mastering.stack[sl.id], p = window.Plug.get(st.module), v = slotVals(sl);
+    if (!p.params.length) return { much: st.on ? 0.3 : 0, param: null }; // no controls (ClipOnly2): on is all there is
+    const how = MUCH[p.id] || { by: [p.params[p.main || 0].name] }, dist = (n) => (how.mid ? Math.abs(v[n] - 0.5) * 2 : v[n]);
+    const param = (how.mid || how.by).reduce((a, b) => (dist(b) > dist(a) ? b : a));
+    const wet = !(how.by || []).includes('Dry/Wet') && v['Dry/Wet'] !== undefined ? v['Dry/Wet'] : 1;
+    return { much: st.on ? Math.sqrt(dist(param) * wet * player.mastering.amount) : 0, param };
+  }
+  /** The chain under the title bar: the sound runs left to right, through the slots that are on and around the others. */
+  function renderChain() {
+    const nav = $('msChain');
+    if (!nav.children.length) {
+      nav.innerHTML = MCFG.slots.map((sl) => `<button type="button" class="ms-node" data-slot="${sl.id}"><b>${esc(sl.name)}</b>
+        <svg viewBox="0 0 156 40" preserveAspectRatio="none" aria-hidden="true"><path class="mc-around" d="M0 20H44C60 20 60 4 78 4S96 20 112 20H156"/><path class="mc-through" d="M0 20H156"/></svg>
+        <svg class="mc-ring" viewBox="0 0 40 40" aria-hidden="true"><circle class="mc-dot" cx="20" cy="20" r="4"/><circle class="mc-rail" cx="20" cy="20" r="13"/><circle class="mc-much" cx="20" cy="20" r="13" pathLength="100" transform="rotate(-90 20 20)"/></svg>
+        <span></span></button>`).join('');
+    }
+    for (const el of nav.children) {
+      const sl = slotCfg(el.dataset.slot), st = player.mastering.stack[sl.id], pl = window.Plug.get(st.module), { much, param } = slotMuch(sl), open = ms.cards.has(sl.id);
+      const i = pl.params.findIndex((q) => q.name === param);
+      el.classList.toggle('on', st.on); el.classList.toggle('open', open);
+      el.setAttribute('aria-pressed', String(open));
+      el.style.setProperty('--much', much.toFixed(3));
+      el.querySelector('.mc-much').setAttribute('stroke-dasharray', `${(much * 100).toFixed(1)} 100`);
+      el.lastElementChild.textContent = st.on ? pl.name + (i < 0 ? '' : ' ' + window.Plug.display(pl.id, i, slotVals(sl)[param])) : 'off';
+      el.title = `${sl.name}: ${pl.name}${st.on ? (pl.params.length ? '\n' + slotSummary(sl) : '') : ', off: the sound goes around it'}${open ? '' : '\nClick to open its card (Ctrl/Shift-click keeps others open)'}`;
+      const card = $('msCards').querySelector(`.ms-card[data-slot="${sl.id}"]`);
+      if (card) card.style.setProperty('--much', much.toFixed(3));
+    }
+  }
+  function openSlotCard(id, e) {
+    if (!(e.ctrlKey || e.metaKey || e.shiftKey)) ms.cards.clear();
+    ms.cards.add(id); renderStack();
+  }
+  $('msChain').addEventListener('click', (e) => { const el = e.target.closest('.ms-node'); if (el) openSlotCard(el.dataset.slot, e); });
   function openStack() {
     ms.open = true;
     $('mstStack').hidden = false;
@@ -2547,7 +2590,7 @@
       wrap.innerHTML = MCFG.slots.map((sl) => {
         const st = m.stack[sl.id], pl = window.Plug.get(st.module), open = ms.cards.has(sl.id);
         if (!open) return `<div class="ms-card fold${st.on ? ' on' : ''}" data-slot="${sl.id}" tabindex="0" role="button" aria-expanded="false" title="${esc(sl.name)}: click to open (Ctrl/Shift-click keeps others open)">
-            <span class="ms-led"></span><span class="ms-vert"><b>${esc(sl.name.toUpperCase())}</b> · ${esc(pl.name)} <span class="ms-sum"></span></span></div>`;
+            <span class="ms-level"></span><span class="ms-led"></span><span class="ms-vert"><b>${esc(sl.name.toUpperCase())}</b> · ${esc(pl.name)} <span class="ms-sum"></span></span></div>`;
         return `<div class="ms-card open${st.on ? ' on' : ''}" data-slot="${sl.id}">
           <div class="ms-head">
             <b>${esc(sl.name.toUpperCase())}</b>
@@ -2569,6 +2612,7 @@
         setRing(el, v[q.name], window.Plug.display(pl.id, i, v[q.name]), def);
       });
     });
+    renderChain();
   }
   function stackKnobSet(card, i, value) {
     const sl = slotCfg(card.dataset.slot), q = window.Plug.get(player.mastering.stack[sl.id].module).params[i];
@@ -2586,8 +2630,7 @@
       const card = e.target.closest('.ms-card'); if (!card) return;
       const id = card.dataset.slot, act = e.target.closest('[data-act]');
       if (card.classList.contains('fold')) {
-        if (!(e.ctrlKey || e.metaKey || e.shiftKey)) ms.cards.clear();
-        ms.cards.add(id); renderStack(); return;
+        openSlotCard(id, e); return;
       }
       if (!act) return;
       if (act.dataset.act === 'fold') { ms.cards.delete(id); renderStack(); }

@@ -234,6 +234,7 @@ If only some files are marked read-only (the card itself is writable), the app w
 | `tests/export_vs_unit.test.js` | Compares the app's stereo export with the unit's own: `node tests/export_vs_unit.test.js "../div/SD CARD 01" "epistem 01" EPISTEM_01_2-MIX_01.wav` |
 | `tests/loudness.test.js` | Loudness meter, limiter and normalisation: `node tests/loudness.test.js` |
 | `tests/edit_e2e.py` | Rename/undo/rollback/check-card test in headless Chrome, on a fake card: `python3 tests/edit_e2e.py` (needs Playwright) |
+| `tests/ui_test.py` | Opens a card with the real button, presses every button once, and checks that no function name is used twice: `python3 tests/ui_test.py` |
 | `tests/plug_e2e.py` | FX 1 plugin test: type list, plugin window, saving, the offline render with a reverb tail, and loading from `file://`: `python3 tests/plug_e2e.py` |
 | `tests/trim_e2e.py` | Trim song test: Find silence, a sample-exact cut with headers and marks kept, undo/redo and the clean-up offer, plus the FX/Mastering slider wheel: `python3 tests/trim_e2e.py` |
 
