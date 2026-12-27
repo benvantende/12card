@@ -211,8 +211,10 @@
   }
 
   class Engine {
-    constructor(ctx, destination, settings) {
+    /** tap: also measure what goes in and out (for the plugin window); only for the live player. */
+    constructor(ctx, destination, settings, tap) {
       this.ctx = ctx;
+      if (tap) this.taps = [this._tap(), this._tap()];
       this.input = ctx.createGain();      // channel sends connect here
       this.ret = ctx.createGain();        // FX return fader
       this.mute = ctx.createGain();
@@ -231,6 +233,7 @@
         this.effect = build(this.ctx, s.type, this.tempoRef);
         this.input.connect(this.effect.input);
         this.effect.output.connect(this.ret);
+        if (this.taps) { this.input.connect(this.taps[0].node); this.effect.output.connect(this.taps[1].node); }
         if (this.effect.plug) this.effect.setValues(plugValues(s)); else this.effect.setParam(s.param, true);
       } else if (this.effect.plug) {
         if (prev.param !== s.param || prev.plug !== s.plug) this.effect.setValues(plugValues(s));
@@ -240,6 +243,16 @@
       const t = this.ctx.currentTime;
       this.ret.gain.setTargetAtTime(s.ret <= 0 ? 0 : Math.pow(s.ret / 0.75, 2), t, 0.02);
       this.mute.gain.setTargetAtTime(s.mute ? 0 : 1, t, 0.01);
+    }
+
+    /** A measuring point: left and right level, and the spectrum of both together. */
+    _tap() {
+      const an = (n) => { const a = this.ctx.createAnalyser(); a.fftSize = n; return a; };
+      const node = this.ctx.createGain(), split = this.ctx.createChannelSplitter(2), l = an(1024), r = an(1024), spec = an(4096);
+      node.channelCount = 2; node.channelCountMode = 'explicit'; // a mono effect counts on both sides
+      spec.smoothingTimeConstant = 0.7;
+      node.connect(split); split.connect(l, 0); split.connect(r, 1); node.connect(spec);
+      return { node, l, r, spec };
     }
 
     /** Settles when the effect is ready to sound (plugins load asynchronously). */

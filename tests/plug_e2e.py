@@ -134,7 +134,32 @@ async def main():
         check(await pg.inner_text("#pwTitle") == "Pressure5" and await pg.evaluate("app.player.fxs[0].type") == "AW:Pressure5", "‹ goes back, and FX 1 follows")
         await pg.select_option("#fxType", "AW:StonePhaser"); await pg.wait_for_timeout(100)
         vals = await pg.evaluate("[...document.querySelectorAll('#pwKnobs .pk-value')].map((e) => e.textContent)")
-        check(vals == ["On", "0.20 Hz", "75 %", "500 Hz", "100 %"], f"Faust plugin: values in their own units {vals}")
+        check(vals == ["0.20 Hz", "On", "75 %", "500 Hz", "100 %"], f"Faust plugin: values in their own units {vals}")
+        # an on/off control is a switch
+        await pg.click("#pwKnobs .pk-switch"); await pg.wait_for_timeout(60)
+        sw = await pg.evaluate("[document.querySelector('.pk-switch').getAttribute('aria-pressed'), app.player.getMix().fx.plug.Color]")
+        check(sw == ["false", 0], f"Stone Phaser's Color is a switch {sw}")
+        await pg.click("#pwKnobs .pk-switch")
+        # every plugin has its own picture, that follows its first control, and a colour per kind (the sweep speeds, a Shift with
+        # Scalar at 1 and ToTape6's Input on the VU meter only show while something sounds)
+        pics, cols, still = set(), {}, []
+        PIC = "[...document.querySelectorAll('.pv-pic path')].filter((e) => e.style.display !== 'none').map((e) => e.getAttribute('d') + e.style.cssText).join('|')"
+        for t in await pg.evaluate("[...document.querySelectorAll('#fxType option')].map((o) => o.value)"):
+            await pg.select_option("#fxType", t); await pg.wait_for_timeout(120)
+            a = await pg.evaluate(PIC); pics.add(a)
+            kind = await pg.evaluate("document.getElementById('plugWin').dataset.kind")
+            cols.setdefault(kind, set()).add(await pg.evaluate("getComputedStyle(document.querySelector('.pv-meter.out')).color"))
+            if "NaN" in a or "Infinity" in a: still.append(t + " broken")
+            await pg.locator("#pwKnobs .pk").first.focus()
+            for _ in range(3): await pg.keyboard.press("Shift+ArrowUp")
+            await pg.wait_for_timeout(120)
+            if t not in ("AW:StonePhaser", "AW:ThruZeroFlanger", "AW:StereoFreqShifter", "AW:ToTape6") and await pg.evaluate(PIC) == a: still.append(t)
+            await pg.click("#pwReset")
+        check(len(pics) == 12 and not still, f"twelve different pictures, that follow the controls ({len(pics)}, not following: {still})")
+        check(len(cols) == 6 and all(len(c) == 1 for c in cols.values()) and len(set.union(*cols.values())) == 6, f"a colour per kind of plugin {cols}")
+        await pg.select_option("#fxType", "AW:ToTape6"); await pg.wait_for_timeout(200)
+        db = await pg.evaluate("document.querySelector('#pwKnobs .pk.hero + .pk-value').textContent")
+        check("dB" in db, f"stepping to a plugin shows its own units ({db})")
         await pg.screenshot(path="/tmp/plugwin3.png")
         await pg.select_option("#fxType", "AW:Pressure5"); await pg.wait_for_timeout(100)
         # every plugin renders something and nothing breaks
@@ -150,8 +175,13 @@ async def main():
               return [diff / en, bad, r.peak]; })""")
             check(e[0] > 0.01 and e[1] == 0 and e[2] < 8, f"{t[3:]}: changes the mix, no broken samples (difference {e[0]:.3f} of the dry energy, peak {e[2]:.2f})")
         await pg.select_option("#fxType", "AW:Galactic")
-        await pg.evaluate("app.player.play()"); await pg.wait_for_timeout(1500)
+        BARS = "[...document.querySelectorAll('.pv-meter b')].map((e) => +e.style.transform.slice(7, -1))"
+        await pg.wait_for_timeout(100)
+        check(await pg.evaluate(BARS) == [0, 0, 0, 0], "stopped: the IN and OUT meters are empty")
+        await pg.evaluate("app.player.seek(1.2); app.player.play()"); await pg.wait_for_timeout(1500)
         state = await pg.evaluate("app.player.ctx && app.player.ctx.state")
+        bars = await pg.evaluate(BARS)
+        check(min(bars) > 0.3, f"playing: IN and OUT show the FX 1 signal {bars}")
         await pg.evaluate("app.player.stop && app.player.stop()")
         check(state == "running", f"plays live with the plugin ({state})")
         check(not errors, f"no page errors {errors}")

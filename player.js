@@ -129,7 +129,7 @@
         g.meterL.fftSize = g.meterR.fftSize = 1024;
         split.connect(g.meterL, 0); split.connect(g.meterR, 1);
       }
-      const fxe = this.fxs.map((s) => new root.FX.Engine(ctx, g.master, s));
+      const fxe = this.fxs.map((s, i) => new root.FX.Engine(ctx, g.master, s, meters && i === 0));
       for (const s of STRIPS) {
         const n = {};
         // sources connect to n.input (mono) or to n.merger inputs 0/1 (stereo pair)
@@ -588,6 +588,17 @@
       const strips = {};
       for (const s of STRIPS) strips[s.id] = this._peak(this.nodes.strips[s.id].meter);
       return { l: this._peak(this.nodes.meterL), r: this._peak(this.nodes.meterR), strips };
+    }
+
+    /** What goes into FX 1 and comes out of it (before its return fader): peaks, and the two spectra if asked. Null when no sound runs. */
+    fxMeters(spectra) {
+      if (!this.fx || !this.fx.taps || !this.ctx || this.ctx.state !== 'running') return null;
+      const [i, o] = this.fx.taps, res = { in: [this._peak(i.l), this._peak(i.r)], out: [this._peak(o.l), this._peak(o.r)], rate: this.ctx.sampleRate };
+      if (spectra) {
+        const get = (a, k) => { const b = (this._specBuf = this._specBuf || {})[k] || (this._specBuf[k] = new Float32Array(a.frequencyBinCount)); a.getFloatFrequencyData(b); return b; };
+        res.inSpec = get(i.spec, 'in'); res.outSpec = get(o.spec, 'out');
+      }
+      return res;
     }
   }
 

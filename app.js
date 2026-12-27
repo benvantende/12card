@@ -2312,7 +2312,6 @@
     const p = plugNow();
     if (!p) return;
     pw.open = true;
-    window.Plug.prepareDisplay(p.id).then(() => renderPlugWin()).catch(() => {});
     showFxTab(0);
     renderPlugWin();
     $('plugWin').hidden = false;
@@ -2339,29 +2338,57 @@
       $('pwBy').textContent = p.engine === 'faust' ? p.licence : 'Airwindows (Chris Johnson) · MIT licence';
       $('pwBy').parentElement.title = $('pwBy').textContent;
       $('pwSource').href = p.source;
-      const C = 2 * Math.PI * 22, arc = 0.75 * C;
-      $('pwKnobs').innerHTML = p.params.map((q, i) => `<div class="pk-cell">
-        <div class="pk-head"><span class="pk-name">${esc(q.show || q.name)}</span></div>
-        <div class="pk${UTIL_PARAM.test(q.show || q.name) ? ' util' : ''}" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="1" data-i="${i}" aria-label="${esc(q.show || q.name)}" ${q.hint ? `title="${esc(q.hint)}"` : ''}>
-          <svg viewBox="0 0 56 56" aria-hidden="true">
-            <circle class="pk-track" cx="28" cy="28" r="22" stroke-dasharray="${arc} ${C}" transform="rotate(135 28 28)"/>
-            <circle class="pk-arc" cx="28" cy="28" r="22" stroke-dasharray="0 ${C}" transform="rotate(135 28 28)"/>
-            <circle class="pk-face" cx="28" cy="28" r="15.5"/>
-            <line class="pk-ptr" x1="28" y1="28" x2="28" y2="15.5"/>
-          </svg>
-        </div>
-        <div class="pk-value"></div></div>`).join('');
+      buildPlugBody(p);
+      window.Plug.prepareDisplay(p.id).then(() => { if (pw.id === p.id) renderPlugWin(); }).catch(() => {}); // its own value texts (dB …)
     }
-    $('pwKnobs').querySelectorAll('.pk').forEach((el) => {
-      const i = +el.dataset.i, q = p.params[i], v = vals[q.name];
-      const C = 2 * Math.PI * 22;
-      el.querySelector('.pk-arc').setAttribute('stroke-dasharray', `${0.75 * C * v} ${C}`);
-      el.querySelector('.pk-ptr').setAttribute('transform', `rotate(${-135 + 270 * v} 28 28)`);
-      const text = window.Plug.display(p.id, i, v);
-      el.setAttribute('aria-valuenow', v.toFixed(3)); el.setAttribute('aria-valuetext', text);
+    $('pwKnobs').querySelectorAll('[data-i]').forEach((el) => {
+      const i = +el.dataset.i, q = p.params[i], v = vals[q.name], text = window.Plug.display(p.id, i, v);
+      if (el.classList.contains('pk')) return setRing(el, v, text, q.def);
+      el.setAttribute('aria-pressed', String(v >= 0.5)); // an on/off control
       el.parentElement.querySelector('.pk-value').textContent = text;
-      el.classList.toggle('changed', Math.abs(v - q.def) > 1e-6);
     });
+    pv.dirty = true; // the picture follows in the next frame
+  }
+
+  /** The middle of the window: the picture between the IN and OUT meters, and the controls. */
+  function buildPlugBody(p) {
+    const view = window.PlugView.view(p.id), [w, h] = window.PlugView.size(p.id);
+    const cell = (q, i) => {
+      const name = (view.names || {})[q.name] || q.show || q.name;
+      if (q.faust && q.faust.bool) return `<div class="pk-cell"><div class="pk-head"><span class="pk-name">${esc(name)}</span></div>
+        <button type="button" class="pk-switch" data-i="${i}" aria-label="${esc(name)}"><i></i></button><div class="pk-value"></div></div>`;
+      return ringKnob(Object.assign({}, q, { show: name }), i, q.name === view.hero ? ' hero' : isUtil(q) ? ' util' : '');
+    };
+    const isUtil = (q) => q.name !== view.hero && UTIL_PARAM.test(q.show || q.name);
+    const group = (cls, test) => { const c = p.params.map((q, i) => (test(q) ? cell(q, i) : '')).join(''); return c && `<div class="${cls}">${c}</div>`; };
+    const meter = (id, label) => `<div class="pv-meter ${id}" title="${id === 'in' ? 'What the channels send to FX 1' : 'What the plugin gives back, before the FX 1 return fader'}"><div><i><b></b></i><i><b></b></i></div><span>${label}</span></div>`;
+    $('plugWin').dataset.kind = p.kind || '';
+    $('pwKnobs').className = 'pw-body ' + view.layout;
+    $('pwKnobs').innerHTML = `<div class="pv">${meter('in', 'IN')}<svg class="pv-pic" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="What ${esc(p.name)} does to the sound"></svg>${meter('out', 'OUT')}</div>
+      <div class="pw-ctl">${group('pw-hero', (q) => q.name === view.hero)}${group('pw-own', (q) => q.name !== view.hero && !isUtil(q))}${group('pw-util', isUtil)}</div>`;
+    pv.paint = window.PlugView.painter($('pwKnobs').querySelector('.pv-pic'));
+    pv.bars = [...$('pwKnobs').querySelectorAll('.pv-meter b')];
+    pv.hist = Array.from({ length: 80 }, () => [0, 0]);
+  }
+
+  // the picture and its meters: about 25 times a second while something sounds, otherwise only after a change
+  const pv = { paint: null, bars: [], hist: [], t: 3, last: 0, moving: false, dirty: true };
+  const calm = matchMedia('(prefers-reduced-motion: reduce)'); // then only the meters move
+  function tickPlugView(now) {
+    if (!pw.open || !pv.paint || now - pv.last < 38) return;
+    const dt = Math.min(0.1, (now - pv.last) / 1000);
+    pv.last = now;
+    const p = plugNow();
+    if (!p || p.id !== pw.id) return;
+    const m = player.fxMeters(p.id === 'StonePhaser'), lv = m ? [...m.in, ...m.out].map(level) : [0, 0, 0, 0], moving = lv.some((x) => x > 0);
+    if (!moving && !pv.moving && !pv.dirty) return;
+    pv.bars.forEach((el, i) => (el.style.transform = `scaleY(${lv[i].toFixed(3)})`));
+    if (moving) { pv.hist.push([Math.max(lv[0], lv[1]), Math.max(lv[2], lv[3])]); pv.hist.shift(); }
+    if (moving && !calm.matches) pv.t += dt;
+    pv.moving = moving; pv.dirty = false;
+    const vals = plugValuesNow(), v = Object.fromEntries(p.params.map((q, i) => [q.name, window.Plug.real(p.id, i, vals[q.name])]));
+    pv.paint(p, v, { t: pv.t, env: Math.max(lv[0], lv[1]), moving: moving && !calm.matches, hist: pv.hist,
+      inSpec: moving && m.inSpec, outSpec: moving && m.outSpec, rate: m ? m.rate : 44100 });
   }
   function setPlugValue(i, v) {
     const p = plugNow();
@@ -2380,9 +2407,9 @@
   // the plugin list under the name in the title bar (grouped by kind, like the Effect list on the card)
   function openPlugList() {
     const cur = player.fxs[0].type, list = $('pwList');
-    list.innerHTML = [...$('fxType').querySelectorAll('optgroup')].map((g) => `<div class="pl-group">${esc(g.label)}</div>` +
+    list.innerHTML = [...$('fxType').querySelectorAll('optgroup')].map((g) => `<div class="pl-group" data-kind="${esc(g.label)}">${esc(g.label)}</div>` +
       [...g.children].map((o) => { const p = window.Plug.get(FX.byId(o.value).plug);
-        return `<div class="pl-item${o.value === cur ? ' on' : ''}" role="option" aria-selected="${o.value === cur}" data-type="${esc(o.value)}" title="${esc(p.description || '')}">
+        return `<div class="pl-item${o.value === cur ? ' on' : ''}" data-kind="${esc(g.label)}" role="option" aria-selected="${o.value === cur}" data-type="${esc(o.value)}" title="${esc(p.description || '')}">
           <span>${esc(o.textContent)}</span><small>${p.engine === 'faust' ? 'Faust' : 'Airwindows'}</small></div>`; }).join('')).join('');
     list.hidden = false;
     $('pwPick').setAttribute('aria-expanded', 'true');
@@ -2413,6 +2440,7 @@
   {
     const knobs = $('pwKnobs');
     let kd = null;
+    knobs.addEventListener('click', (e) => { const el = e.target.closest('.pk-switch'); if (el) setPlugValue(+el.dataset.i, el.getAttribute('aria-pressed') === 'true' ? 0 : 1); });
     const valueOf = (el) => plugValuesNow()[plugNow().params[+el.dataset.i].name];
     knobs.addEventListener('pointerdown', (e) => {
       const el = e.target.closest('.pk'); if (!el) return;
@@ -2842,6 +2870,7 @@
       el.style.height = (m ? level(m.strips[el.dataset.meter]) * 100 : 0) + '%';
     });
     if (T().playing) updateTime();
+    tickPlugView(performance.now());
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

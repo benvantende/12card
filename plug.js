@@ -204,12 +204,19 @@
     meta[id] = instance.exports;
     return meta[id];
   }
+  /** A control's value in its own unit (Hz, ms, dB); 0…1 for controls without one. */
+  function real(id, i, v) {
+    const p = get(id).params[i], q = p.faust;
+    if (!q) return p.label === 'dB' && get(id).id === 'ToTape6' ? (v - 0.5) * 24 : v;
+    if (q.bool) return v >= 0.5 ? 1 : 0;
+    const n = q.log ? q.min * Math.pow(q.max / q.min, v) : q.min + v * (q.max - q.min);
+    return q.int ? Math.round(n) : n;
+  }
   function display(id, i, v) {
     const q = get(id).params[i].faust;
     if (q) {
       if (q.bool) return v >= 0.5 ? 'On' : 'Off';
-      let n = q.log ? q.min * Math.pow(q.max / q.min, v) : q.min + v * (q.max - q.min);
-      if (q.int) n = Math.round(n);
+      const n = real(id, i, v);
       const digits = q.int ? 0 : Math.abs(n) >= 100 ? 0 : Math.abs(n) >= 10 ? 1 : 2;
       return n.toFixed(digits) + (q.unit ? (q.unit === '%' ? ' %' : ' ' + q.unit) : '');
     }
@@ -223,5 +230,5 @@
     return (s.trim() + (label ? ' ' + label : '')).trim();
   }
 
-  root.Plug = { list, get, effect, valuesOf, defaults, prepareDisplay, display };
+  root.Plug = { list, get, effect, valuesOf, defaults, prepareDisplay, display, real };
 })(self);

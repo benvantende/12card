@@ -60,7 +60,7 @@ def main_sync():
             await ctx.set_offline(True)
             await pg.reload()
             ok = await pg.evaluate("!!(window.Model12 && window.Player && window.FX && window.CardIO && window.icon)")
-            ver = await pg.inner_text(".version") + " " + (await pg.get_attribute(".version", "title") or "")  # the build is in the tooltip
+            ver = await pg.inner_text(".version") + " " + (await pg.get_attribute(".version", "title") or "")
             check(ok and swv in ver, f"starts offline with all scripts ({ver})")
             await ctx.set_offline(False)
 

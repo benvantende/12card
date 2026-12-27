@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The version next to the name shows the full build number (v1.2.0-b8); before, every test build just said v1.2.0.
+- **FX 1 plugin windows:** every plugin has its own picture that follows its controls (the notches of the phaser, the room of Chamber2, the echoes of the delays, the reels of ToTape6 …), between an IN and an OUT meter with the real FX 1 signal. A colour per kind of plugin, a big knob for the main control, and a switch for Stone Phaser's Color. The windows are taller; all twelve still have one size. The pictures are simplified: they show what a control does.
+- SmoothDelay's Interpolation is called Glide in the window. Stepping to an Airwindows plugin now shows its own units (ToTape6: dB).
 - **Export, For 80smaster:** a new box for My mix downloads (off by default) leaves out the Limit slot and the LOUDNESS step for that one download, so 80smaster does the final limiting. The saved mix and the live preview don't change; the clip check still runs.
 - **Clear:** one box per stereo pair (7/8, 9/10 and 11/12, the main mix) instead of one per track, in a 3 × 3 grid. The labels no longer wrap onto two lines.
 
