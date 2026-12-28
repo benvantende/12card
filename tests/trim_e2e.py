@@ -153,6 +153,13 @@ async def main():
         ln = await pg.evaluate("[app.player.settings['1'].fader, app.player.settings['1'].pan, app.player.settings['2'].pan, app.player.settings['1'].mute, Number(document.querySelector('input.fader[data-strip=\"1\"]').value)]")
         await pg.click('.sw.mute[data-strip="2"]')
         check(ln == [0.6, -0.5, 1, True, 0.6], f"linked: fader and MUTE go together (and show on both), PAN stays separate ({ln})")
+        both = "['1', '2'].map((i) => +document.querySelector(`input.fader[data-strip='${i}']`).value).concat(app.player.settings['1'].fader, app.player.settings['2'].fader)"
+        steps = []
+        for who in ("1", "2"):   # move either fader with the keys and a double-click: both show the new value at every step
+            f = pg.locator(f'input.fader[data-strip="{who}"]'); await f.focus()
+            for _ in range(3): await pg.keyboard.press("PageDown"); steps.append(await pg.evaluate(both))
+            await f.dblclick(); steps.append(await pg.evaluate(both))
+        check(all(len(set(s)) == 1 for s in steps) and len({s[0] for s in steps}) > 3, f"linked faders stay exactly level while they move ({steps})")
         await pg.click('.grp-dot[data-strip="1"]', modifiers=["Shift"])   # undo the link
         pc = await pg.evaluate("[app.player.settings['1'].pan, app.player.settings['2'].pan]")
         check(pc == [0, 0], f"undoing a stereo link puts PAN back to the centre ({pc})")

@@ -583,6 +583,15 @@
 
     // ---------- meters ----------
 
+    /** The average level of the latest samples, as a VU meter takes it: a steady tone of −18 dBFS gives −18 dB. */
+    _average(analyser) {
+      if (!this._avgBuf || this._avgBuf.length !== analyser.fftSize) this._avgBuf = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(this._avgBuf);
+      let p = 0;
+      for (const v of this._avgBuf) p += Math.abs(v);
+      return p / this._avgBuf.length * Math.PI / 2;
+    }
+
     _peak(analyser) {
       if (!this._meterBuf || this._meterBuf.length !== analyser.fftSize) this._meterBuf = new Float32Array(analyser.fftSize);
       analyser.getFloatTimeDomainData(this._meterBuf);
@@ -598,10 +607,10 @@
       return { l: this._peak(this.nodes.meterL), r: this._peak(this.nodes.meterR), strips };
     }
 
-    /** What goes into FX 1 and comes out of it (before its return fader): peaks, and the two spectra if asked. Null when no sound runs. */
+    /** What goes into FX 1 and comes out of it (before its return fader): peaks, the average going in, and the two spectra if asked. Null when no sound runs. */
     fxMeters(spectra) {
       if (!this.fx || !this.fx.taps || !this.ctx || this.ctx.state !== 'running') return null;
-      const [i, o] = this.fx.taps, res = { in: [this._peak(i.l), this._peak(i.r)], out: [this._peak(o.l), this._peak(o.r)], rate: this.ctx.sampleRate };
+      const [i, o] = this.fx.taps, res = { in: [this._peak(i.l), this._peak(i.r)], out: [this._peak(o.l), this._peak(o.r)], avg: Math.max(this._average(i.l), this._average(i.r)), rate: this.ctx.sampleRate };
       if (spectra) {
         const get = (a, k) => { const b = (this._specBuf = this._specBuf || {})[k] || (this._specBuf[k] = new Float32Array(a.frequencyBinCount)); a.getFloatFrequencyData(b); return b; };
         res.inSpec = get(i.spec, 'in'); res.outSpec = get(o.spec, 'out');

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.1 (2026-12-28)
+
+- **Mastering chain:** the values under the rings are written as in the cards (0 instead of 0.0 or -0.0).
+- **Mastering cards:** a window you open again starts with the sound of that moment; for a few seconds it still showed sound from before it was closed.
+- **Fixed: stereo channels.** The fader you moved stayed one step behind its partner and stuttered; both now move exactly level, also with the mouse wheel and a double-click.
+- **Weight** (mastering, Tone) shows its frequency as 64 Hz instead of 64.000 hz.
+- **Mastering cards: a backlit window in every open card** shows what the slot does to the sound. Black is what goes in, white what comes out, green what is added, orange what is taken off, with one line of words under it (*Holds back 1.8 dB*). Limit, Glue and Width show the song itself while it plays, measured before and after the slot. Tone, Space and Colour show the plugin: a test sound goes through a copy of it with your settings. In ADClip8's Clips mode the window says why it can be silent: you only hear what is cut off. When you pause, the song sinks out of the windows in half a second; the measured curves stay, so you can still set the dials.
+- **FX 1 plugin windows** have the same backlit look. The dials are neutral; the colour of the kind of plugin stays in the title bar and the OUT meter.
+- **ToTape6** (FX 1) has a real VU meter: a cream scale from −20 to +3, a needle that takes 0.3 seconds to follow the average level, a peak light, and matching metal tape reels.
+- **Mastering focus:** while the mastering stack is open, the MASTERING panel on the right is lit and FX is dimmed, until you point at it. The FX panel lights up the same way while its plugin window is open, and each panel does while you work in it.
+- **Card bar:** the heading TASCAM Model 12 is gone, so the bar is lower; the name is already in the header.
+- **Mastering cards** are neutral instead of blue, with all dials in one row.
+- **Mastering cards:** shorter values (5.2 dB, 0.70), and ToTape6, Pressure5 and Wider have texts that fit mastering instead of FX 1. The tooltip of Dry/Wet too.
+
 ## 1.3.0 (2026-12-28)
 
 - **Card bar:** the 12card icon next to TASCAM Model 12 is gone; it is already in the header right above.

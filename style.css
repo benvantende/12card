@@ -42,9 +42,8 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn:hover { filter: brightness(1.1); }
 
-.cardbar { display: flex; align-items: center; gap: 16px; padding: 14px 18px; background: linear-gradient(90deg, #1b1e22, #22262b); border-bottom: 1px solid var(--line); }
-.device-name { font-size: 22px; font-weight: 700; }
-.card-status { color: var(--muted); font-size: 13px; margin-top: 3px; }
+.cardbar { display: flex; align-items: center; gap: 16px; padding: 8px 18px; background: linear-gradient(90deg, #1b1e22, #22262b); border-bottom: 1px solid var(--line); }
+.card-status { color: var(--muted); font-size: 13px; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; }
 .dot.off { background: #555; }
 
@@ -268,6 +267,14 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
 .master-panel .fx-head { color: var(--accent); }
 .master-panel .fx-row input[type=range] { accent-color: var(--accent); }
 .master-panel.in-use { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+/* in focus, a little clearer than in use: MASTERING while its stack is open, FX while the plugin window is open, and either while you work in it */
+.fx-box { --lit: var(--knob-fx); }
+.fx-box:has(#fxTab1.active) { --lit: var(--knob-fx2); }
+.master-panel { --lit: var(--accent); }
+:is(.master-panel, .fx-box):is(.lit, :focus-within) { border-color: color-mix(in srgb, var(--lit) 68%, var(--line)); box-shadow: 0 0 8px color-mix(in srgb, var(--lit) 14%, transparent); }
+/* the mastering stack is open: the effects step back (until you point at them) */
+.fx-box.back:not(:hover, :focus-within) { --knob-fx: #7d848c; border-color: var(--line); opacity: .6; }
+.master-panel, .fx-box { transition: border-color .15s, box-shadow .15s, opacity .15s; }
 .master-panel .mst-desc { font-size: 11px; line-height: 1.35; height: calc(2 * 1.35em); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .master-panel #mstAmountValue, .fx-box .fx-value { height: 1.3em; line-height: 1.3em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } /* fixed: an empty value line must not change the height */
 .fx-hint:empty { display: none; }
@@ -673,12 +680,16 @@ dialog h3 { margin: 0 0 12px; }
 [data-kind="Modulation"] { --knob-fx: #e0843a; }
 [data-kind="Distortion"] { --knob-fx: #ec5d42; }
 /* the middle of the window (the same height for every plugin): 'wide' has the picture above the controls, 'tall' beside them */
-.pw-body { --pv-ink: color-mix(in srgb, var(--knob-fx) 80%, white); --pv-dry: #c3c7cc; --pv-line: #3a4047; --pv-hot: #f07d68; --pv-tape: #6b4a36;
-  display: flex; flex-direction: column; gap: 14px; height: 372px; padding: 12px 15px; }
+.pw-body { --pv-ink: color-mix(in srgb, var(--knob-fx) 80%, white); --pv-dry: #c3c7cc;
+  display: flex; flex-direction: column; gap: 14px; height: 402px; padding: 12px 15px; }
 .pw-body.tall { flex-direction: row; }
 .pv { flex: none; display: flex; gap: 6px; }
-.pv-pic { flex: none; display: block; border-radius: 6px; background: color-mix(in srgb, var(--knob-fx) 5%, #111316); box-shadow: 0 0 0 1px color-mix(in srgb, var(--knob-fx) 14%, var(--line)); }
-.pv-pic text { font-size: 10px; fill: #a7adb4; }
+.pv .mv { margin: 0; flex: none; width: 400px; }
+.tall .pv .mv { width: 221px; }
+.pv .mv-row { height: 24px; padding: 0 8px; gap: 11px; box-sizing: border-box; }
+.tall .pv .mv-read { margin: 0 auto; }
+/* neutral dials next to the window; the colour of the plugin's kind stays in the title bar and the OUT meter */
+.pw-ctl { --knob-fx: #c9cfd5; --pv-ink: #dfe3e6; }
 .pv-meter { width: 18px; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 10px; line-height: 15px; color: var(--pv-dry); }
 .pv-meter.out { color: var(--pv-ink); }
 .pv-meter div { flex: 1; display: flex; gap: 2px; }
@@ -872,6 +883,31 @@ dialog h3 { margin: 0 0 12px; }
 .ms-knobs .pk.outer .pk-arc { stroke: color-mix(in srgb, var(--knob-fx) 80%, white); }
 .ms-knobs .pk.inner .pk-arc { stroke: var(--ring-2); }
 .ms-power.on { color: #fff; }
+
+/* The cards are neutral, so the lines in their window stand out; the blue stays for the chain above them. */
+.ms-cards { --knob-fx: #c9cfd5; --ring-2: #d4d9dd; }
+.ms-cards .ms-power.on { color: #15171a; }
+/* All dials in one row (up to six), and the Mode buttons beside them: room for the window. */
+.ms-cards .ms-knobs { gap: 8px 3px; padding: 5px 0; align-items: center; }
+.ms-cards .ms-knobs .pk-cell { width: 79px; gap: 4px; }
+.ms-cards .pk-choice { flex: 1 1 290px; width: auto; max-width: 340px; margin-left: 8px; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); }
+.ms-cards .pk-choice .ms-mod { font-size: 10.5px; letter-spacing: -.2px; }
+.ms-cards .ms-card.open { overflow: hidden auto; }
+/* The backlit window: black = in, white = out, green = added, orange = taken off (masterview.js). */
+.mv { flex: none; margin: auto 0 8px; padding: 6px; border-radius: 10px; background: linear-gradient(#0b0d0f, #16191c); box-shadow: inset 0 1px 2px rgba(0,0,0,.9), inset 0 -1px 0 rgba(255,255,255,.06); transition: opacity .2s; }
+.mv-screen { border-radius: 5px; overflow: hidden; background: radial-gradient(ellipse 75% 85% at 50% 42%, #75817a, #5d6862 60%, #48514c); box-shadow: inset 0 0 14px rgba(0,0,0,.35); }
+.mv-pic { display: block; width: 100%; height: auto; }
+.mv-pic text { font-size: 11px; fill: #f7f9f4; stroke: #535d58; stroke-width: 3px; paint-order: stroke; }
+.mv-row { display: flex; align-items: center; gap: 13px; padding: 6px 9px 7px; border-top: 1px solid rgba(11,14,12,.55); background: #48514c; font-size: 11px; line-height: 15px; color: #f7f9f4; white-space: nowrap; }
+.mv-key { display: flex; align-items: center; gap: 5px; }
+.mv-key i { width: 10px; height: 2px; }
+.mv-read { margin-left: auto; display: flex; align-items: center; gap: 7px; }
+.mv-read i { width: 7px; height: 7px; border-radius: 50%; background: #0b0e0c; }
+.mv-read[data-lamp="more"] i { background: #8df0a0; }
+.mv-read[data-lamp="less"] i { background: #ffab57; }
+.ms-cards .mv { container-type: inline-size; }
+@container (max-width: 430px) { .mv-key { display: none; } .mv-read { margin-left: 0; } } /* a narrow card: only the words */
+.ms-card:not(.on) .mv { opacity: .35; }
 
 /* Tooltips: a raised card with a green edge (same family as the xd500 app's, which has an amber one). */
 .tip { position: fixed; left: 0; top: 0; z-index: 1100; pointer-events: none; max-width: 272px; box-sizing: border-box;

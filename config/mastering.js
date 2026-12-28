@@ -5,6 +5,7 @@
  * Each slot holds one of its modules (Airwindows plugins from plugins/, by id) or is off. "defaults" sets a
  * module's starting values in that slot where they differ from the plugin's own (a reverb on the whole mix
  * should start mostly dry, not fully wet).
+ * "about" is the text under a module here, where the plugin's own text is about FX 1.
  * A preset is a starting point: the slots it uses, with their module and values (by control name, 0…1).
  * Slots a preset doesn't list are off. In the app every value can be changed; the song saves the result.
  * A song remembers its preset by id. */
@@ -54,6 +55,7 @@
     {
       "id": "glue",
       "name": "Glue",
+      "about": {"Pressure5": "A compressor with character. Pressure is the amount, Speed the timing, Mewiness and PawClaw change how it grabs. Dry/Wet blends it with the untouched mix."},
       "modules": [
         "ButterComp2",
         "Pressure5"
@@ -67,6 +69,7 @@
     {
       "id": "colour",
       "name": "Colour",
+      "about": {"ToTape6": "The sound of tape: a little rounder and warmer. Input drives the tape, Soften smooths the highs, Head Bump adds low end, Flutter a slight wobble. Dry/Wet blends it with the untouched mix."},
       "modules": [
         "ToTape6",
         "Console7Buss"
@@ -75,6 +78,7 @@
     {
       "id": "width",
       "name": "Width",
+      "about": {"Wider": "Makes the stereo image wider or narrower (below 0 towards mono), with the centre kept solid."},
       "modules": [
         "Wider"
       ]

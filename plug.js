@@ -217,6 +217,20 @@
     meta[id] = instance.exports;
     return meta[id];
   }
+  /** Sends a sound (mono) through a main-thread copy of an Airwindows plugin, from a fresh start. x: what prepareDisplay() gives. */
+  function run(x, values, sound, rate) {
+    x.create(rate);
+    values.forEach((v, i) => x.setParam(i, v));
+    const out = new Float32Array(sound.length), m = x.memory.buffer;
+    const [iL, iR, oL] = [x.bufInL(), x.bufInR(), x.bufOutL()].map((at) => new Float64Array(m, at, 128));
+    for (let i = 0; i < sound.length; i += 128) {
+      const n = Math.min(128, sound.length - i);
+      for (let k = 0; k < n; k++) iL[k] = iR[k] = sound[i + k];
+      x.process(n);
+      for (let k = 0; k < n; k++) out[i + k] = oL[k];
+    }
+    return out;
+  }
   /** A control's value in its own unit (Hz, ms, dB); 0…1 for controls without one. */
   function real(id, i, v) {
     const p = get(id).params[i], q = p.faust;
@@ -244,8 +258,9 @@
     let p = x.paramDisplay(i), s = '';
     while (m[p]) s += String.fromCharCode(m[p++]);
     const label = (() => { let q = x.paramLabel(i), t = ''; while (m[q]) t += String.fromCharCode(m[q++]); return t; })();
+    if (/^hz$/i.test(label)) return Math.round(parseFloat(s)) + ' Hz'; // Weight writes 64.000 hz
     return (s.trim() + (label ? ' ' + label : '')).trim();
   }
 
-  root.Plug = { list, get, effect, valuesOf, defaults, prepareDisplay, display, real, choice, choiceValue };
+  root.Plug = { list, get, effect, valuesOf, defaults, prepareDisplay, run, display, real, choice, choiceValue };
 })(self);

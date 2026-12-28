@@ -182,6 +182,10 @@ async def main():
         state = await pg.evaluate("app.player.ctx && app.player.ctx.state")
         bars = await pg.evaluate(BARS)
         check(min(bars) > 0.3, f"playing: IN and OUT show the FX 1 signal {bars}")
+        # the VU meter: a steady tone 18 dB below full is 0 VU, and the needle gets there in about 0.3 s
+        vu = await pg.evaluate("""() => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), paint = PlugView.painter(svg), v = { Input: 0, Soften: 0.5, 'Head B': 0.5, Flutter: 0 };
+          const at = (now, avg) => paint({ id: 'ToTape6' }, v, { t: 0, env: 0.5, now, avg }); at(1, 0); let r; const busy = []; for (let i = 1; i <= 20; i++) { r = at(1 + i * 0.04, Math.pow(10, -18 / 20)); busy.push(r.busy); } return [r.read, busy[1], r.busy]; }""")
+        check(vu == ["0 VU on the tape", True, False], f"ToTape6's VU meter: -18 dBFS is 0 VU, the needle settles {vu}")
         await pg.evaluate("app.player.stop && app.player.stop()")
         check(state == "running", f"plays live with the plugin ({state})")
         check(not errors, f"no page errors {errors}")

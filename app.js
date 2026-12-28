@@ -2085,7 +2085,7 @@
   }
   {
     const set = player.set; // already wrapped for "unsaved changes"
-    player.set = (id, key, v) => { const r = set(id, key, v); const p = key !== 'pan' && player.partnerOf(id); if (p && !mixSave.quiet) syncControl(p, key); return r; };
+    player.set = (id, key, v) => { const r = set(id, key, v); const p = key !== 'pan' && player.partnerOf(id); if (p && !mixSave.quiet && !player._mirror) syncControl(p, key); return r; }; // (_mirror: the partner being set; writing back would put the old value under your hand)
   }
   $('mixer').addEventListener('click', async (e) => {
     const d = e.target.closest('.grp-dot');
@@ -2315,14 +2315,14 @@
   function openPlugWin() {
     const p = plugNow();
     if (!p) return;
-    pw.open = true;
+    pw.open = true; $('fxBox').classList.add('lit');
     showFxTab(0);
     renderPlugWin();
     $('plugWin').hidden = false;
     try { const xy = JSON.parse(localStorage.getItem('tmm.plugWin') || 'null'); if (xy) placePlugWin(xy.x, xy.y); } catch (e) { /* storage off */ }
     placePlugWin(parseFloat($('plugWin').style.left) || null, parseFloat($('plugWin').style.top) || null);
   }
-  function closePlugWin() { pw.open = false; $('plugWin').hidden = true; closePlugList(); }
+  function closePlugWin() { pw.open = false; $('fxBox').classList.remove('lit'); $('plugWin').hidden = true; closePlugList(); }
   function placePlugWin(x, y) {
     const w = $('plugWin'), r = w.getBoundingClientRect();
     if (x === null || y === null) { const fx = $('fxBox').getBoundingClientRect(); x = fx.left - r.width - 14; y = fx.top; }
@@ -2356,7 +2356,7 @@
 
   /** The middle of the window: the picture between the IN and OUT meters, and the controls. */
   function buildPlugBody(p) {
-    const view = window.PlugView.view(p.id), [w, h] = window.PlugView.size(p.id);
+    const view = window.PlugView.view(p.id);
     const cell = (q, i) => {
       const name = (view.names || {})[q.name] || q.show || q.name;
       if (q.faust && q.faust.bool) return `<div class="pk-cell"><div class="pk-head"><span class="pk-name">${esc(name)}</span></div>
@@ -2368,9 +2368,9 @@
     const meter = (id, label) => `<div class="pv-meter ${id}" title="${id === 'in' ? 'What the channels send to FX 1' : 'What the plugin gives back, before the FX 1 return fader'}"><div><i><b></b></i><i><b></b></i></div><span>${label}</span></div>`;
     $('plugWin').dataset.kind = p.kind || '';
     $('pwKnobs').className = 'pw-body ' + view.layout;
-    $('pwKnobs').innerHTML = `<div class="pv">${meter('in', 'IN')}<svg class="pv-pic" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="What ${esc(p.name)} does to the sound"></svg>${meter('out', 'OUT')}</div>
+    $('pwKnobs').innerHTML = `<div class="pv">${meter('in', 'IN')}${window.PlugView.frame(view.legend, window.PlugView.size(p.id), `What ${esc(p.name)} does to the sound`, 'pv-pic')}${meter('out', 'OUT')}</div>
       <div class="pw-ctl">${group('pw-hero', (q) => q.name === view.hero)}${group('pw-own', (q) => q.name !== view.hero && !isUtil(q))}${group('pw-util', isUtil)}</div>`;
-    pv.paint = window.PlugView.painter($('pwKnobs').querySelector('.pv-pic'));
+    pv.paint = window.PlugView.windowOf($('pwKnobs').querySelector('.mv'));
     pv.bars = [...$('pwKnobs').querySelectorAll('.pv-meter b')];
     pv.hist = Array.from({ length: 80 }, () => [0, 0]);
   }
@@ -2389,9 +2389,9 @@
     pv.bars.forEach((el, i) => (el.style.transform = `scaleY(${lv[i].toFixed(3)})`));
     if (moving) { pv.hist.push([Math.max(lv[0], lv[1]), Math.max(lv[2], lv[3])]); pv.hist.shift(); }
     if (moving && !calm.matches) pv.t += dt;
-    pv.moving = moving; pv.dirty = false;
+    pv.moving = moving;
     const vals = plugValuesNow(), v = Object.fromEntries(p.params.map((q, i) => [q.name, window.Plug.real(p.id, i, vals[q.name])]));
-    pv.paint(p, v, { t: pv.t, env: Math.max(lv[0], lv[1]), moving: moving && !calm.matches, hist: pv.hist,
+    pv.dirty = pv.paint(p, v, { t: pv.t, env: Math.max(lv[0], lv[1]), moving: moving && !calm.matches, hist: pv.hist, avg: moving ? m.avg : 0,
       inSpec: moving && m.inSpec, outSpec: moving && m.outSpec, rate: m ? m.rate : 44100 });
   }
   function setPlugValue(i, v) {
@@ -2503,6 +2503,7 @@
 
   // ---------- the mastering stack: a row of cards, one per slot (like the xd500 panel) ----------
   const ms = { open: false, cards: new Set(['tone']) };
+  const mv = { last: 0, dirty: true, wins: [], slots: {} }; // the windows in the open cards, and per slot its module and the last seconds of sound
   const RING_C = 2 * Math.PI * 22;
   /** A control that is a choice between a few named settings: a button for each. */
   const choiceButtons = (q, i, on) => `<div class="pk-choice" role="radiogroup" aria-label="${esc(q.show || q.name)}" data-i="${i}"><span class="pk-name">${esc(q.show || q.name)}</span>
@@ -2537,11 +2538,20 @@
   }
   const slotCfg = (id) => MCFG.slots.find((x) => x.id === id);
   const slotVals = (sl) => window.Player.slotValues(sl, player.mastering.stack[sl.id]);
+  /** A value as the mastering cards write it: 5.2 dB, 0 dB, 64 Hz, 0.70. */
+  function shortValue(id, i, v) {
+    const text = window.Plug.display(id, i, v), m = /^(-?\d+\.\d+)\s*(\D*)$/.exec(text);
+    if (!m) return text;
+    const n = (+m[1]).toFixed(m[2] ? 1 : 2);
+    return (+n === 0 ? n.replace('-', '') : n).replace(m[2] ? /\.0$/ : /$^/, '') + (m[2] ? ' ' + m[2] : '');
+  }
+  const aboutIn = (sl, pl) => (sl.about || {})[pl.id] || pl.description || '';
+  const WET_HINT = '1 = only this effect, lower mixes the sound from before it back in';
   function slotSummary(sl) {
     const st = player.mastering.stack[sl.id], p = window.Plug.get(st.module);
     if (!st.on) return 'off';
     const v = slotVals(sl);
-    return p.params.slice(0, 2).map((q, i) => `${q.show || q.name} ${window.Plug.display(p.id, i, v[q.name])}`).join(' · ') || 'on';
+    return p.params.slice(0, 2).map((q, i) => `${q.show || q.name} ${shortValue(p.id, i, v[q.name])}`).join(' · ') || 'on';
   }
   // The dials the chain's rings show, per module: one, or two (outer and inner ring). A module that isn't listed: its main control.
   const RINGS = {
@@ -2560,10 +2570,10 @@
     const heard = st.on ? wet * player.mastering.amount : 0;
     return { st, pl, dials, heard, does: st.on ? Math.max(0, ...fills.map((d) => d.far)) : 0 };
   }
-  /** A dial's value under the ring, kept short: two dials share the line. */
+  /** A dial's value under the ring, as in its card; without the unit when two dials share the line. */
   function ringText(pl, d, two) {
-    const text = window.Plug.display(pl.id, d.i, d.v), m = /^(-?[\d.]+)\s*(\D*)$/.exec(text);
-    return m ? (+m[1]).toFixed(m[2] ? 1 : 2) + (m[2] && !two ? ' ' + m[2] : '') : text;
+    const text = shortValue(pl.id, d.i, d.v);
+    return two ? text.replace(/^(-?[\d.]+)\s*\D+$/, '$1') : text;
   }
   const RING_R = [21, 13]; // outer (or only) and inner ring; the drawing's middle is (0, 28)
   /** The chain under the title bar: the sound runs left to right, through the slots that are on and around the others. */
@@ -2643,13 +2653,16 @@
     ms.open = true;
     $('mstStack').hidden = false;
     $('mstOpen').classList.add('on');
+    focusMastering(true);
     $('mixer').inert = true;
     Promise.all(MCFG.slots.flatMap((sl) => sl.modules).map((id) => window.Plug.prepareDisplay(id))).then(renderStack).catch(() => {});
     renderStack(true);
     holdKeys();
     showLevels();
   }
-  function closeStack() { ms.open = false; showLevels(); $('mstStack').hidden = true; $('mixer').inert = false; $('mstOpen').classList.remove('on'); }
+  /** While the stack is open, the MASTERING panel in the right column is lit and the effects step back. */
+  function focusMastering(on) { $('masterPanel').classList.toggle('lit', on); $('fxBox').classList.toggle('back', on); }
+  function closeStack() { ms.open = false; focusMastering(false); showLevels(); $('mstStack').hidden = true; $('mixer').inert = false; $('mstOpen').classList.remove('on'); }
   function renderStack(rebuild) {
     if (!ms.open) return;
     const m = player.mastering, p = m.preset && MCFG.presets.find((x) => x.id === m.preset);
@@ -2671,9 +2684,10 @@
             <button type="button" class="ms-power${st.on ? ' on' : ''}" data-act="power" aria-pressed="${st.on}" title="${st.on ? 'On: click to bypass this slot' : 'Off: click to switch this slot on'}">${st.on ? 'ON' : 'OFF'}</button>
             <button type="button" class="ms-fold" data-act="fold" title="Fold this card" aria-label="Fold">‹</button>
           </div>
-          <div class="ms-mods" role="radiogroup" aria-label="${esc(sl.name)} module">${sl.modules.map((id) => `<button type="button" class="ms-mod${id === st.module ? ' sel' : ''}" data-act="module" data-mod="${id}" role="radio" aria-checked="${id === st.module}"${st.on ? '' : ' disabled'} title="${esc(window.Plug.get(id).description || '')}">${esc(window.Plug.get(id).name)}</button>`).join('')}</div>
-          <div class="ms-knobs"${st.on ? '' : ' inert title="Switch the slot on to use its controls"'}>${pl.params.length ? pl.params.map((q, i) => (q.options ? choiceButtons(q, i, st.on) : ringKnob(q, i, UTIL_PARAM.test(q.show || q.name) ? ' util' : ''))).join('') : '<p class="ms-none">No controls: it just works.</p>'}</div>
-          <p class="ms-desc">${esc(pl.description || '')}</p>
+          <div class="ms-mods" role="radiogroup" aria-label="${esc(sl.name)} module">${sl.modules.map((id) => `<button type="button" class="ms-mod${id === st.module ? ' sel' : ''}" data-act="module" data-mod="${id}" role="radio" aria-checked="${id === st.module}"${st.on ? '' : ' disabled'} title="${esc(aboutIn(sl, window.Plug.get(id)))}">${esc(window.Plug.get(id).name)}</button>`).join('')}</div>
+          <div class="ms-knobs"${st.on ? '' : ' inert title="Switch the slot on to use its controls"'}>${pl.params.length ? pl.params.map((q, i) => (q.options ? choiceButtons(q, i, st.on) : ringKnob(/^(dry\/)?wet$/i.test(q.name) ? Object.assign({}, q, { hint: WET_HINT }) : q, i, UTIL_PARAM.test(q.show || q.name) ? ' util' : ''))).join('') : '<p class="ms-none">No controls: it just works.</p>'}</div>
+          ${window.MasterView.html(sl.id, sl.name)}
+          <p class="ms-desc">${esc(aboutIn(sl, pl))}</p>
         </div>`;
       }).join('');
     }
@@ -2683,7 +2697,7 @@
       card.querySelectorAll('.pk').forEach((el) => {
         const i = +el.dataset.i, q = pl.params[i];
         const def = Object.assign(window.Plug.defaults(pl.id), (sl.defaults || {})[pl.id] || {})[q.name];
-        setRing(el, v[q.name], window.Plug.display(pl.id, i, v[q.name]), def, zeroOf(pl.id, q.name));
+        setRing(el, v[q.name], shortValue(pl.id, i, v[q.name]), def, zeroOf(pl.id, q.name));
         const rings = ringDials(pl); // with two rings in the chain, their dials have the same colours
         el.classList.toggle('outer', rings.length > 1 && rings[0] === q.name); el.classList.toggle('inner', rings[1] === q.name);
       });
@@ -2692,7 +2706,31 @@
         el.querySelectorAll('button').forEach((b, j) => { b.classList.toggle('sel', j === k); b.setAttribute('aria-checked', String(j === k)); b.tabIndex = j === k ? 0 : -1; });
       });
     });
+    mv.wins = [...wrap.querySelectorAll('.mv')];
+    for (const el of mv.wins) if (!el.paint) el.paint = window.MasterView.windowOf(el);
+    mv.dirty = true;
     renderChain();
+  }
+  // ---- the windows in the open cards: about 25 times a second while the song plays, otherwise only after a change ----
+  function tickMasterView(now) {
+    const mg = player.nodes && player.nodes.mastering, wins = ms.open ? mv.wins : [];
+    if (mg) mg.listen(wins.length > 0);
+    if (!wins.length || now - mv.last < 38 || !(player.playing || mv.dirty || mv.fading || now - mv.last > 300)) return; // the slow round: a measurement that has come in
+    const gone = (now - mv.last) / 500; // paused: the song sinks away in half a second
+    mv.last = now; mv.dirty = mv.fading = false;
+    for (const el of wins) {
+      const sl = slotCfg(el.dataset.slot), st = player.mastering.stack[sl.id], v = slotVals(sl);
+      let s = mv.slots[sl.id];
+      if (!s || s.id !== st.module) s = mv.slots[sl.id] = { id: st.module, hist: new window.MasterView.History(), keep: {}, live: 0 };
+      const sig = st.on && mg && player.playing ? mg.signal(sl.id) : null;
+      if (sig) { s.hist.push(sig); s.sig = sig; s.live = 1; }
+      else if (s.live && !(st.on && player.playing)) { // (a chain that is being changed while the song plays keeps its picture)
+        s.live = Math.max(0, s.live - Math.min(0.2, gone));
+        if (s.live) mv.fading = true;
+        else { s.hist = new window.MasterView.History(); s.sig = null; s.keep = { level: s.keep.level }; }
+      }
+      if (el.paint) el.paint({ id: st.module, v, hist: s.hist, keep: s.keep, live: s.live, on: st.on, sig: s.sig, spec: s.sig && s.sig.spec, rate: s.sig ? s.sig.rate : 44100 });
+    }
   }
   // ---- the level change per slot: measured while the song plays and the stack is open, when its box is ticked ----
   let levTimer = 0, levTick = 0;
@@ -3036,6 +3074,7 @@
     });
     if (T().playing) updateTime();
     tickPlugView(performance.now());
+    tickMasterView(performance.now());
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

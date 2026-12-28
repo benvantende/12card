@@ -249,11 +249,23 @@
     }
 
     /** Measure the level before and after every slot (only while the app shows it). */
-    measure(on) { if (!!on !== !!this.measuring) { this.measuring = !!on; this._taps(); } }
+    measure(on) { this._want('measuring', on); }
+    /** Let signal() give the sound around the slots (for the windows in the cards). */
+    listen(on) { this._want('listening', on); }
+    _want(what, on) { if (!!on === !!this[what]) return; const had = this.measuring || this.listening; this[what] = !!on; if (had !== (this.measuring || this.listening)) this._taps(); }
+    /** The latest samples going into and out of a slot, left and right, and the spectrum going in; null when the slot isn't in the chain. */
+    signal(slot) {
+      const i = this.live.findIndex((e) => e.slot === slot);
+      if (i < 0 || !this.taps || !this.taps[i + 1]) return null;
+      const read = (t) => t.sides.map((a, k) => { const b = (t.buf = t.buf || [])[k] || (t.buf[k] = new Float32Array(a.fftSize)); a.getFloatTimeDomainData(b); return b; });
+      const t = this.taps[i], spec = t.spec || (t.spec = new Float32Array(t.sides[0].frequencyBinCount));
+      t.sides[0].getFloatFrequencyData(spec);
+      return { in: read(t), out: read(this.taps[i + 1]), spec, at: this.ctx.currentTime, rate: this.ctx.sampleRate };
+    }
     /** Measuring points: going in, after each plugin, and coming out (with AMOUNT). Left and right apart, so width doesn't cheat. */
     _taps() {
       (this.taps || []).forEach((t) => { try { t.node.disconnect(t.split); } catch (e) { /* already gone */ } t.split.disconnect(); });
-      this.taps = !this.measuring ? [] : [this.input, ...this.live.map((e) => e.output), this.output].map((node) => {
+      this.taps = !(this.measuring || this.listening) ? [] : [this.input, ...this.live.map((e) => e.output), this.output].map((node) => {
         const split = this.ctx.createChannelSplitter(2), sides = [0, 1].map((c) => { const a = this.ctx.createAnalyser(); a.fftSize = 4096; split.connect(a, c); return a; });
         split.channelCountMode = 'explicit'; split.channelInterpretation = 'discrete';
         node.connect(split);
@@ -263,7 +275,7 @@
     }
     /** The change in dB per slot and in all, averaged over about a second; null while there is (nearly) nothing to hear. Call about 10 times a second. */
     levels() {
-      if (!this.taps || !this.taps.length) return null;
+      if (!this.measuring || !this.taps || !this.taps.length) return null;
       const buf = this._buf || (this._buf = new Float32Array(4096)), now = this.ctx.currentTime, k = this.tapAt ? 1 - Math.exp(-(now - this.tapAt) / 0.8) : 1;
       this.tapAt = now;
       for (const t of this.taps) {

@@ -63,7 +63,7 @@ async def main():
         await pg.evaluate(put, ["tone", "Baxandall2", {"Treble": 0.5, "Bass": 0.5}]); z = await pg.evaluate(DIAL, ["tone", 0])
         check(o1[0] == 67.5 and not o1[1] and i1[0] == 27 and i1[1] and o1[2] > i1[2] and o1[3] > i1[3] > 0 and z[0] == 0 and z[3] == 0 and z[4] == 1 and o1[4] < i1[4] < 1,
               f"Treble and Bass have a ring each, right for more and left for less, only the tiny line at zero ({o1}, {i1}, {z})")
-        check(txt == "Treble 12.0 Bass -4.8" and dials in ([[False, 67, False], [True, 27, True]], [[False, 68, False], [True, 27, True]]), f"the dials in the card fill like the rings ({txt}, {dials})")
+        check(txt == "Treble 12 Bass -4.8" and dials in ([[False, 67, False], [True, 27, True]], [[False, 68, False], [True, 27, True]]), f"the dials in the card fill like the rings ({txt}, {dials})")
         await pg.evaluate(put, ["tone", "Baxandall2", {"Treble": 0, "Bass": 0}]); await pg.evaluate(put, ["width", "Wider", {"Width": 0, "Center": 0}]); await pg.evaluate(put, ["colour", "ToTape6", {"Output": 0}])
         cut = await pg.evaluate("[...document.querySelectorAll('.ms-node.two.on > span')].map((s) => [s.innerText, s.scrollWidth <= s.clientWidth])")
         check(len(cut) == 4 and all(c[1] for c in cut), f"two dials with their longest values fit under the ring ({cut})")
@@ -79,7 +79,7 @@ async def main():
         am = await pg.evaluate("[app.player.mastering.amount, document.getElementById('mstAmount').value, document.querySelectorAll('.ms-bar input[type=range]').length]")
         await pg.screenshot(path="/tmp/levels.png")
         size = "[...document.querySelectorAll('.ms-bar, .ms-bar > *, #msChain, .ms-node, .ms-node > *, #msCards, .ms-card')].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(' '); }).join('|')"
-        z1 = await pg.evaluate(size); await pg.click("#msLevels"); await pg.wait_for_timeout(150); z2 = await pg.evaluate(size); hid = await pg.evaluate("[getComputedStyle(document.querySelector('.ms-db')).visibility, app.player.nodes.mastering.taps.length, document.activeElement.id]"); await pg.click("#msLevels")
+        z1 = await pg.evaluate(size); await pg.click("#msLevels"); await pg.wait_for_timeout(150); z2 = await pg.evaluate(size); hid = await pg.evaluate("[getComputedStyle(document.querySelector('.ms-db')).visibility, app.player.nodes.mastering.measuring ? 1 : 0, document.activeElement.id]"); await pg.click("#msLevels")
         await pg.evaluate("(m) => { app.player.pause && app.player.pause(); app.player.setMix(JSON.parse(m)); const a = document.getElementById('mstAmount'); a.value = app.player.mastering.amount; a.dispatchEvent(new Event('input')); }", mixkeep); await pg.wait_for_timeout(1100)
         check([q.strip() for q in quiet] == ["", "", ""] and num(l1[0]) is not None and -8 < num(l1[0]) < -4 and abs(num(l1[0]) - num(l1[1])) <= 0.2 and l1[2] == "" and abs(num(l2[1])) <= 0.3 and -8 < num(l2[0]) < -4 and am == [0, "0", 0],
               f"level change: Console7Buss at 0.5 makes it softer, and with Amount at 0 all of it is 0 dB ({quiet}, {l1}, {l2}, {am})")
@@ -113,6 +113,13 @@ async def main():
         await pg.hover('.ms-node[data-slot="glue"] svg'); await pg.wait_for_timeout(1200)
         tips = await pg.evaluate("[document.querySelectorAll('#msChain[title], #msChain [title]').length, document.querySelector('.tip').classList.contains('show')]")
         check(tips == [0, False], f"no tooltip over the chain ({tips})")
+        hz = await pg.evaluate("Plug.prepareDisplay('Weight').then(() => [0, 0.44, 0.5, 1].map((v) => Plug.display('Weight', 0, v)))")
+        check(all(h.endswith(' Hz') and '.' not in h for h in hz) and hz[1] == '64 Hz', f"Weight's frequency is in whole Hz ({hz})")
+        # short values, and texts about mastering instead of an FX send
+        await pg.evaluate(put, ["colour", "ToTape6", {"Input": 0.64, "Output": 0.5, "Soften": 0.7}]); await pg.click('.ms-node[data-slot="colour"] b'); await pg.wait_for_timeout(200)
+        short = await pg.evaluate("[[...document.querySelectorAll('.ms-card[data-slot=colour] .pk-value')].map((e) => e.textContent), document.querySelector('.ms-card[data-slot=colour] .ms-desc').textContent, [...document.querySelectorAll('.ms-card.open [title]')].map((e) => e.title).join(' ')]")
+        check(short[0][:2] == ["3.4 dB", "0.70"] and short[0][4] == "0 dB" and not any(w in short[1] + short[2] for w in ("FX send", "return fader")), f"short values, and no FX send in the mastering texts ({short[0]})")
+        await pg.click('.ms-node[data-slot="tone"] b')
         # which dials the rings show, and no ring for a module without controls
         names = "(s) => [...document.querySelectorAll(`.ms-node[data-slot=${s}] > span i`)].map((i) => i.textContent.trim())"; got = []
         for s_, mod in (("glue", "ButterComp2"), ("glue", "Pressure5"), ("colour", "ToTape6"), ("width", "Wider")):
@@ -268,6 +275,43 @@ async def main():
             await pg.select_option("#mstPreset", pid)
             r = await pg.evaluate(RENDER)
             check(r[1] <= 1.0001 and r[0] > 0, f"preset {pid}: renders, peak {r[1]:.3f}")
+        # the backlit windows: one per open card, drawn from the song or a test sound, and the MASTERING panel is lit
+        if await pg.evaluate("document.getElementById('mstStack').hidden"): await pg.click("#mstOpen")
+        await pg.evaluate("() => { for (const s of ['tone', 'space', 'glue', 'colour', 'width', 'limit']) app.player.setMasterSlot(s, { on: false }); }")
+        says = {}
+        for slot, mod, vals in [("tone", "Baxandall2", {"Treble": 0.6}), ("tone", "Weight", {"Freq": 0.44, "Weight": 0}), ("space", "Chamber2", {"Wet": 0.24}), ("colour", "ToTape6", {"Input": 0.7}),
+                                ("glue", "ButterComp2", {"Compress": 0.6}), ("width", "Wider", {"Width": 0.8}), ("limit", "ADClip8", {"Boost": 0, "Mode": 2 / 7}), ("limit", "ADClip8", {"Boost": 1, "Mode": 0})]:
+            await pg.evaluate(put, [slot, mod, vals]); await pg.evaluate("(s) => document.querySelector(`.ms-node[data-slot=${s}]`).click()", slot)
+            await pg.evaluate("() => { app.player.seek(1); app.player.playing || app.player.play(); }"); await pg.wait_for_timeout(1300)
+            says[f"{slot} {mod} {len(says)}"] = await pg.evaluate("""(s) => { const w = document.querySelector(`.mv[data-slot=${s}]`), d = [...w.querySelectorAll('path')].filter((e) => e.style.display !== 'none').map((e) => e.getAttribute('d')).join('');
+              return [w.querySelector('.mv-read').textContent, d.length > 300 && !/NaN|Infinity/.test(d)]; }""", slot)
+            await pg.evaluate("(s) => app.player.setMasterSlot(s, { on: false })", slot)
+        said = [v[0] for v in says.values()]
+        check(all(v[1] for v in says.values()) and said[0].startswith("+") and said[1].startswith("Flat") and said[2].startswith("Gone in") and "flattened" in said[3] and "olds" in said[4]
+              and said[5].startswith("Wider") and ("orange" in said[6] or "silent" in said[6]) and said[7].startswith("Cuts up to"), f"the windows show what each slot does {says}")
+        # paused: the song sinks out of the windows, the measured curve stays
+        look = """(s) => { const w = document.querySelector(`.mv[data-slot=${s}]`); return [w.querySelector('.mv-read').textContent, [...w.querySelectorAll('path')].filter((e) => e.style.display !== 'none' && +e.style.opacity > 0 && e.getAttribute('d').length > 300).length]; }"""
+        sunk = {}
+        for slot in ("tone", "glue", "width", "limit"):
+            await pg.evaluate("(s) => { app.player.setMasterSlot(s, { on: true }); if (!document.querySelector(`.mv[data-slot=${s}]`)) document.querySelector(`.ms-node[data-slot=${s}]`).click(); app.player.seek(1); app.player.play(); }", slot)
+            await pg.wait_for_timeout(1300); a = await pg.evaluate(look, slot)
+            await pg.evaluate("app.player.pause()"); await pg.wait_for_timeout(1000); sunk[slot] = [a, await pg.evaluate(look, slot)]
+        t = sunk.pop("tone")
+        check(t[1][1] == t[0][1] - 1 and t[1][1] > 0 and all(a[1] > 0 and z == ["Play the song to see it", 0] for a, z in sunk.values()), f"paused, the song sinks out of the windows {t} {sunk}")
+        gap = await pg.evaluate("""() => { const h = new MasterView.History(), sig = (at, a) => { const d = new Float32Array(4096).fill(a); return { in: [d, d], out: [d, d], at, rate: 44100 }; };
+          for (let i = 0; i < 50; i++) h.push(sig(1 + i * 0.04, 0.5)); const before = h.cols.length; h.push(sig(63, 0.1)); return [before, h.cols.length, h.peak]; }""")
+        check(gap[0] > 50 and gap[1] < 5 and gap[2] < 0.11, f"a window that was closed for a while starts afresh, without the old sound {gap}")
+        same = []
+        for vals in ({"Treble": 0.5, "Bass": 0.499}, {"Treble": 0.75, "Bass": 0.4}):
+            await pg.evaluate(put, ["tone", "Baxandall2", vals]); await pg.wait_for_timeout(100)
+            await pg.evaluate("() => { if (!document.querySelector('.mv[data-slot=tone]')) document.querySelector('.ms-node[data-slot=tone]').click(); }")
+            same.append(await pg.evaluate("[document.querySelector('.ms-node[data-slot=tone] > span').innerText.replace(/\\s+/g, ' ').trim(), [...document.querySelectorAll('.ms-card[data-slot=tone] .pk-value')].map((e) => e.textContent)]"))
+        check(all(c.split()[1::2] == [v.replace(" dB", "") for v in k] for c, k in same) and "-0" not in same[0][0].split(), f"the chain writes a value as its card does {same}")
+        flat = await pg.evaluate("MasterView.MEASURE.tone((x) => x.map((v) => v * 2)).every((d) => Math.abs(d - 6.02) < 0.05)")
+        check(flat, "the tone window measures right: twice as loud is +6 dB at every frequency")
+        lit = "[document.getElementById('masterPanel').classList.contains('lit'), document.getElementById('fxBox').classList.contains('back'), !!app.player.nodes.mastering.listening]"
+        a = await pg.evaluate(lit); await pg.click("#msClose"); await pg.wait_for_timeout(200); z = await pg.evaluate(lit)
+        check(a == [True] * 3 and z == [False] * 3, f"MASTERING is lit and FX dimmed while the stack is open; closed, nothing is measured {a} {z}")
         check(not errors, f"no page errors {errors}")
         await b.close()
     srv.shutdown()
