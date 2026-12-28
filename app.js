@@ -2545,22 +2545,25 @@
   }
   // The dials the chain's rings show, per module: one, or two (outer and inner ring). A module that isn't listed: its main control.
   const RINGS = {
-    Baxandall2: ['Treble', 'Bass'], Air3: ['Air', 'Gnd'], Wider: ['Width', 'Center'], Weight: ['Weight'], Chamber2: ['Wet'], Galactic: ['Dry/Wet'],
-    ButterComp2: ['Compress'], Pressure5: ['Pressre'], ToTape6: ['Input'], ADClip8: ['Boost'],
+    Baxandall2: ['Treble', 'Bass'], Air3: ['Air', 'Gnd'], Wider: ['Width', 'Dry/Wet'], Weight: ['Weight'], Chamber2: ['Wet'], Galactic: ['Dry/Wet'],
+    ButterComp2: ['Output', 'Dry/Wet'], Pressure5: ['Output', 'Dry/Wet'], ToTape6: ['Output', 'Dry/Wet'], ADClip8: ['Boost'],
   };
+  // The dials a folded card's fill follows, where those aren't the ones on the rings: what the module does, not its Output or Dry/Wet.
+  const FILLS = { Wider: ['Width', 'Center'], ButterComp2: ['Compress'], Pressure5: ['Pressre'], ToTape6: ['Input'] };
   const ringDials = (pl) => (pl.params.length ? RINGS[pl.id] || [pl.params[pl.main || 0].name] : []);
-  /** What the chain shows of a slot: its ring dials (value, zero, how far from zero 0…1), how much of it is heard, and how much it does. */
+  /** What the chain shows of a slot: its ring dials (value, zero, how far from zero 0…1), how much of it is heard (brightness), and how far its dial is turned (a folded card's fill). */
   function slotRings(sl) {
     const st = player.mastering.stack[sl.id], pl = window.Plug.get(st.module), v = slotVals(sl);
-    const dials = ringDials(pl).map((name) => { const zero = zeroOf(pl.id, name); return { name, i: pl.params.findIndex((q) => q.name === name), v: v[name], zero, far: Math.abs(v[name] - zero) / Math.max(zero, 1 - zero) }; });
-    const wet = v['Dry/Wet'] !== undefined && !dials.some((d) => d.name === 'Dry/Wet') ? v['Dry/Wet'] : 1; // when the ring is Dry/Wet it shows there
+    const dial = (name) => { const zero = zeroOf(pl.id, name); return { name, i: pl.params.findIndex((q) => q.name === name), v: v[name], zero, far: Math.abs(v[name] - zero) / Math.max(zero, 1 - zero) }; };
+    const dials = ringDials(pl).map(dial), fills = (FILLS[pl.id] || ringDials(pl)).map(dial);
+    const wet = v['Dry/Wet'] !== undefined && !(dials.length === 1 && dials[0].name === 'Dry/Wet') ? v['Dry/Wet'] : 1; // when the only ring is Dry/Wet it shows there
     const heard = st.on ? wet * player.mastering.amount : 0;
-    return { st, pl, dials, heard, does: heard * Math.max(0, ...dials.map((d) => d.far)) };
+    return { st, pl, dials, heard, does: st.on ? Math.max(0, ...fills.map((d) => d.far)) : 0 };
   }
-  /** A dial's name and value under the ring, kept short: two dials share the line. */
-  function ringText(pl, d, two, names = true) {
-    const q = pl.params[d.i], text = window.Plug.display(pl.id, d.i, d.v), m = /^(-?[\d.]+)\s*(\D*)$/.exec(text);
-    return `${names ? (q.show || q.name) + ' ' : ''}${m ? (+m[1]).toFixed(m[2] ? 1 : 2) + (m[2] && !two ? ' ' + m[2] : '') : text}`;
+  /** A dial's value under the ring, kept short: two dials share the line. */
+  function ringText(pl, d, two) {
+    const text = window.Plug.display(pl.id, d.i, d.v), m = /^(-?[\d.]+)\s*(\D*)$/.exec(text);
+    return m ? (+m[1]).toFixed(m[2] ? 1 : 2) + (m[2] && !two ? ' ' + m[2] : '') : text;
   }
   const RING_R = [21, 13]; // outer (or only) and inner ring; the drawing's middle is (0, 28)
   /** The chain under the title bar: the sound runs left to right, through the slots that are on and around the others. */
@@ -2568,10 +2571,10 @@
     const nav = $('msChain');
     if (!nav.children.length) {
       nav.innerHTML = MCFG.slots.map((sl) => `<button type="button" class="ms-node" data-slot="${sl.id}"><b>${esc(sl.name)}</b>
-        <svg viewBox="-300 0 600 56" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path class="mc-out"/><path class="mc-in"/>
+        <svg viewBox="-300 0 600 56" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path class="mc-out"/><path class="mc-in"/><path class="mc-drop"/>
           ${RING_R.map((r, k) => `<g class="mc-dial mc-d${k}"><circle class="mc-ring" cx="0" cy="28" pathLength="360" transform="rotate(135 0 28)"/>
             <circle class="mc-arc" cx="0" cy="28" r="${r}" pathLength="360"/><path class="mc-zero"/><circle class="mc-dot"/></g>`).join('')}</svg>
-        <span></span></button>`).join('');
+        <span></span><em class="ms-db"> </em></button>`).join('');
     }
     for (const el of nav.children) {
       const sl = slotCfg(el.dataset.slot), { st, pl, dials, heard, does } = slotRings(sl), open = ms.cards.has(sl.id);
@@ -2579,8 +2582,13 @@
         el.classList.add('flip');
         clearTimeout(el.flipEnd); el.flipEnd = setTimeout(() => el.classList.remove('flip'), 1000);
       }
-      el.dataset.on = st.on;
-      el.classList.toggle('on', st.on); el.classList.toggle('open', open); el.classList.toggle('two', dials.length > 1);
+      const bare = String(!dials.length); // no controls (ClipOnly2): no ring, but a clipped wave
+      if (el.dataset.bare && el.dataset.bare !== bare && st.on && el.dataset.on === 'true') { // another module: the ring unwinds and the line drops, or back
+        el.classList.add('swap');
+        clearTimeout(el.swapEnd); el.swapEnd = setTimeout(() => el.classList.remove('swap'), 800);
+      }
+      el.dataset.on = st.on; el.dataset.bare = bare;
+      el.classList.toggle('on', st.on); el.classList.toggle('open', open); el.classList.toggle('two', dials.length > 1); el.classList.toggle('bare', !dials.length);
       el.setAttribute('aria-pressed', String(open));
       el.style.setProperty('--much', heard.toFixed(3));
       RING_R.forEach((r, k) => { // like the dial in the card: the arc from zero, a tiny line at zero, and a dot that gets clearer away from it
@@ -2595,10 +2603,9 @@
         const [x, y] = at(d.v, r);
         dot.setAttribute('cx', x); dot.setAttribute('cy', y); dot.setAttribute('r', (1.8 + 2.7 * far).toFixed(2));
         g.style.setProperty('--clear', Math.min(1, 0.3 + 0.9 * far).toFixed(2));
+        g.style.setProperty('--rest', (1 - 0.75 * Math.min(1, 2 * far)).toFixed(2)); // the line at zero dims as the dot takes over
       });
-      el.lastElementChild.innerHTML = !st.on ? 'off' : dials.length ? dials.map((d) => `<i>${esc(pl.params[d.i].show || d.name)} </i>${esc(ringText(pl, d, dials.length > 1, false))}`).join(' ') : esc(pl.name);
-      const rings = !st.on ? ', off: the sound goes around it' : dials.length > 1 ? `\nOuter ring, blue: ${ringText(pl, dials[0])}\nInner ring, ice: ${ringText(pl, dials[1])}` : dials.length ? `\nThe ring: ${ringText(pl, dials[0])}` : '';
-      el.title = `${sl.name}: ${pl.name}${rings}${open ? '' : '\nClick to open its card (Ctrl/Shift-click keeps others open)'}${st.on && dials.length ? '\nMouse wheel on the ring: turn it (Shift: bigger steps)' : ''}\nArrow keys: left and right to the other cards, up = on, down = off`;
+      el.querySelector(':scope > span').innerHTML = !st.on ? 'off' : dials.length ? dials.map((d) => `<i>${esc(dials.length > 1 && d.name === 'Dry/Wet' ? 'Wet' : pl.params[d.i].show || d.name)} </i>${esc(ringText(pl, d, dials.length > 1))}`).join(' ') : esc(pl.name);
       const card = $('msCards').querySelector(`.ms-card[data-slot="${sl.id}"]`);
       if (card) { card.style.setProperty('--much', heard.toFixed(3)); card.style.setProperty('--does', does.toFixed(3)); }
     }
@@ -2608,6 +2615,12 @@
     ms.cards.add(id); renderStack();
   }
   $('msChain').addEventListener('click', (e) => { const el = e.target.closest('.ms-node'); if (el) { openSlotCard(el.dataset.slot, e); if (e.detail) holdKeys(); } });
+  // a double click switches the slot on or off (its first click opened the card)
+  $('msChain').addEventListener('dblclick', (e) => {
+    const el = e.target.closest('.ms-node'); if (!el) return;
+    const id = el.dataset.slot;
+    player.setMasterSlot(id, { on: !player.mastering.stack[id].on }); renderMastering(); holdKeys();
+  });
   // The mouse wheel turns the ring under the pointer, with the same steps as its dial in the card. That ring lights up.
   function ringAt(e) {
     const el = e.target.closest('.ms-node.on'); if (!el) return null;
@@ -2634,13 +2647,16 @@
     Promise.all(MCFG.slots.flatMap((sl) => sl.modules).map((id) => window.Plug.prepareDisplay(id))).then(renderStack).catch(() => {});
     renderStack(true);
     holdKeys();
+    showLevels();
   }
-  function closeStack() { ms.open = false; $('mstStack').hidden = true; $('mixer').inert = false; $('mstOpen').classList.remove('on'); }
+  function closeStack() { ms.open = false; showLevels(); $('mstStack').hidden = true; $('mixer').inert = false; $('mstOpen').classList.remove('on'); }
   function renderStack(rebuild) {
     if (!ms.open) return;
     const m = player.mastering, p = m.preset && MCFG.presets.find((x) => x.id === m.preset);
     $('msPreset').textContent = p ? p.name + (player.masteringEdited() ? ' · edited' : '') : player._masterStack().length ? 'Your own stack' : 'Off';
-    $('msRevert').disabled = !player.masteringEdited();
+    const edited = player.masteringEdited(), rv = $('msRevert');
+    rv.classList.toggle('edited', edited); rv.setAttribute('aria-disabled', String(!edited)); // not "disabled": its tooltip stays
+    rv.title = edited ? `Revert to preset: ${p ? p.name : ''} is edited, click to go back to its own settings` : p ? `Revert to preset: ${p.name} is as it comes` : 'Revert to preset: no preset is chosen';
     const wrap = $('msCards');
     const sig = MCFG.slots.map((sl) => { const st = m.stack[sl.id]; return sl.id + st.module + st.on + ms.cards.has(sl.id); }).join('|');
     if (rebuild || wrap.dataset.sig !== sig) {
@@ -2668,7 +2684,8 @@
         const i = +el.dataset.i, q = pl.params[i];
         const def = Object.assign(window.Plug.defaults(pl.id), (sl.defaults || {})[pl.id] || {})[q.name];
         setRing(el, v[q.name], window.Plug.display(pl.id, i, v[q.name]), def, zeroOf(pl.id, q.name));
-        el.classList.toggle('inner', ringDials(pl)[1] === q.name); // the colour of the chain's inner ring
+        const rings = ringDials(pl); // with two rings in the chain, their dials have the same colours
+        el.classList.toggle('outer', rings.length > 1 && rings[0] === q.name); el.classList.toggle('inner', rings[1] === q.name);
       });
       card.querySelectorAll('.pk-choice').forEach((el) => {
         const q = pl.params[+el.dataset.i], k = window.Plug.choice(q, v[q.name]);
@@ -2677,6 +2694,23 @@
     });
     renderChain();
   }
+  // ---- the level change per slot: measured while the song plays and the stack is open, when its box is ticked ----
+  let levTimer = 0, levTick = 0;
+  try { $('msLevels').checked = localStorage.getItem('tmm.msLevels') !== '0'; } catch (e) { $('msLevels').checked = true; }
+  function showLevels() {
+    const on = ms.open && $('msLevels').checked, mg = player.nodes && player.nodes.mastering;
+    $('msChain').classList.toggle('levels', $('msLevels').checked);
+    if (mg) mg.measure(on);
+    if (!on) { clearInterval(levTimer); levTimer = 0; return; }
+    if (!levTimer) { levTimer = setInterval(showLevels, 100); levTick = 0; }
+    const lv = mg && player.playing ? mg.levels() : null;
+    if (levTick++ % 3) return; // the numbers change 3 times a second, to stay readable
+    const put = (el, db, none) => { const v = db == null ? null : Math.round(db * 10) / 10; el.textContent = v == null ? none : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)} dB`; el.classList.toggle('much', Math.abs(v || 0) >= 3); };
+    for (const el of $('msChain').children) put(el.querySelector('.ms-db'), lv ? lv.slots[el.dataset.slot] : null, ' ');
+    put($('msAll'), lv ? lv.all : null, '');
+  }
+  $('msLevels').addEventListener('change', (e) => { try { localStorage.setItem('tmm.msLevels', e.target.checked ? '1' : '0'); } catch (err) { /* storage off */ } levTick = 0; showLevels(); });
+  $('msLevels').addEventListener('click', (e) => { if (e.detail) holdKeys(); });
   function stackKnobSet(card, i, value) {
     const sl = slotCfg(card.dataset.slot), q = window.Plug.get(player.mastering.stack[sl.id].module).params[i];
     player.setMasterSlot(sl.id, { values: { [q.name]: Math.max(0, Math.min(1, value)) } });
@@ -2684,7 +2718,7 @@
   }
   $('mstOpen').addEventListener('click', () => (ms.open ? closeStack() : openStack()));
   $('msClose').addEventListener('click', closeStack);
-  $('msRevert').addEventListener('click', () => { player.setMastering('preset', player.mastering.preset); renderMastering(); });
+  $('msRevert').addEventListener('click', () => { holdKeys(); if (!player.masteringEdited()) return; player.setMastering('preset', player.mastering.preset); renderMastering(); });
   {
     const wrap = $('msCards');
     let kd = null;

@@ -232,7 +232,7 @@
 
     _build(list, key) {
       this.key = key;
-      const fx = list.map((s) => { const e = root.Plug.effect(this.ctx, s.module); e.setValues(s.values); e.onfail = () => { try { e.input.connect(e.output); } catch (err) { /* already gone */ } }; return e; }); // one that fails is passed by
+      const fx = list.map((s) => { const e = root.Plug.effect(this.ctx, s.module); e.slot = s.slot; e.setValues(s.values); e.onfail = () => { try { e.input.connect(e.output); } catch (err) { /* already gone */ } }; return e; }); // one that fails is passed by
       this.cur = fx;
       const swap = () => {
         if (this.cur !== fx) { fx.forEach((e) => e.dispose()); return; } // a newer chain came along meanwhile
@@ -243,8 +243,36 @@
         for (const e of fx) { at.connect(e.input); at = e.output; }
         if (fx.length) at.connect(this.wet);
         this.live = fx;
+        this._taps();
       };
       this.pending = Promise.all(fx.map((e) => e.ready)).then(swap, (err) => { console.error('12card mastering', err); swap(); });
+    }
+
+    /** Measure the level before and after every slot (only while the app shows it). */
+    measure(on) { if (!!on !== !!this.measuring) { this.measuring = !!on; this._taps(); } }
+    /** Measuring points: going in, after each plugin, and coming out (with AMOUNT). Left and right apart, so width doesn't cheat. */
+    _taps() {
+      (this.taps || []).forEach((t) => { try { t.node.disconnect(t.split); } catch (e) { /* already gone */ } t.split.disconnect(); });
+      this.taps = !this.measuring ? [] : [this.input, ...this.live.map((e) => e.output), this.output].map((node) => {
+        const split = this.ctx.createChannelSplitter(2), sides = [0, 1].map((c) => { const a = this.ctx.createAnalyser(); a.fftSize = 4096; split.connect(a, c); return a; });
+        split.channelCountMode = 'explicit'; split.channelInterpretation = 'discrete';
+        node.connect(split);
+        return { node, split, sides, power: 0 };
+      });
+      this.tapAt = 0;
+    }
+    /** The change in dB per slot and in all, averaged over about a second; null while there is (nearly) nothing to hear. Call about 10 times a second. */
+    levels() {
+      if (!this.taps || !this.taps.length) return null;
+      const buf = this._buf || (this._buf = new Float32Array(4096)), now = this.ctx.currentTime, k = this.tapAt ? 1 - Math.exp(-(now - this.tapAt) / 0.8) : 1;
+      this.tapAt = now;
+      for (const t of this.taps) {
+        let p = 0;
+        for (const a of t.sides) { a.getFloatTimeDomainData(buf); for (let i = 0; i < buf.length; i++) p += buf[i] * buf[i]; }
+        t.power += (p / (2 * buf.length) - t.power) * k;
+      }
+      const db = (a, b) => (a.power > 1e-8 ? 10 * Math.log10(Math.max(b.power, 1e-12) / a.power) : null), last = this.taps.length - 1;
+      return { slots: Object.fromEntries(this.live.map((e, i) => [e.slot, db(this.taps[i], this.taps[i + 1])])), all: db(this.taps[0], this.taps[last]) };
     }
 
     /** The plugins in the chain that couldn't start. */

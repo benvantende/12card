@@ -1,10 +1,18 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 (2026-12-28)
 
+- **Card bar:** the 12card icon next to TASCAM Model 12 is gone; it is already in the header right above.
+- **Mastering chain:** no tooltips over the chain any more, so nothing covers it while you turn the rings. The keys are still in the tooltip of the name MASTERING.
+- **Mastering chain, clearer rings:** Glue and Colour show Output (outer ring) and Dry/Wet (inner ring), Width shows Width and Dry/Wet. A module without controls (ClipOnly2) has no ring but a clipped wave: the line rises, is cut off at the top and drops straight down. Switching between ADClip8 and ClipOnly2 moves the one into the other.
+- **Folded mastering cards** work like the rings: the fill is as high as the dial is turned, and AMOUNT and Dry/Wet make it brighter or dimmer.
+- **Mastering stack:** Revert to preset is an icon; it turns amber, with a glow, when the preset is edited.
+- **Mastering chain:** double-click a slot to switch it on or off.
+- **Mastering stack:** **Level change** in the title bar shows, while the song plays, how much louder or softer each slot makes it (under its ring) and all of the mastering together. Nothing moves when you switch it on or off.
+- **Mastering rings:** the tiny line at zero is bright when the dial is at zero and dims as you turn away from it.
 - **Mastering chain:** the mouse wheel turns the ring under the pointer, without opening its card (Shift: bigger steps). Where a slot has two rings, the one that will turn lights up.
 - **Tooltips:** pointing at Song info no longer shows the browser's own tooltip next to 12card's.
-- **Mastering chain, rings that follow the dials:** each ring starts, turns and ends like the dial in its card. Tone (Treble and Bass, or Air and Gnd) and Width (Width and Center) have two rings, in the colours of their dials. A tiny line marks zero, and a dot gets clearer the further the dial is from it. The brightness is how much you hear: Dry/Wet × AMOUNT. The dials fill from their zero too.
+- **Mastering chain, rings that follow the dials:** each ring starts, turns and ends like the dial in its card. Tone (Treble and Bass, or Air and Gnd) has two rings, in the colours of their dials. A tiny line marks zero, and a dot gets clearer the further the dial is from it. The brightness is how much you hear: Dry/Wet × AMOUNT. The dials fill from their zero too.
 - **Keys at a glance:** point at the name **Song info** or **MASTERING** for the keys that work there. MASTERING has an icon, like the other bars.
 - **Song info** folds out over the mastering stack instead of behind it; Esc closes the song info first, then the stack.
 - **Fixed: silent mixes after many exports.** Every export kept its plugins in memory; after some 25 exports in one session no new plugin could start and mixes with mastering came out silent. The plugins are now released after each export, and an export whose plugins can't start stops with a message instead of giving a silent file.

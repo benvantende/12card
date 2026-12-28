@@ -61,9 +61,42 @@ async def main():
         txt = await pg.inner_text('.ms-node[data-slot="tone"] > span')
         dials = await pg.evaluate("[...document.querySelectorAll('.ms-card[data-slot=tone] .pk')].map((k) => [k.classList.contains('inner'), Math.round(+k.querySelector('.pk-arc').getAttribute('stroke-dasharray').split(' ')[0] / (0.75 * 2 * Math.PI * 22) * 270), k.querySelector('.pk-arc').getAttribute('transform').includes('scale')])")
         await pg.evaluate(put, ["tone", "Baxandall2", {"Treble": 0.5, "Bass": 0.5}]); z = await pg.evaluate(DIAL, ["tone", 0])
-        check(o1[0] == 67.5 and not o1[1] and i1[0] == 27 and i1[1] and o1[2] > i1[2] and o1[3] > i1[3] > 0 and z[0] == 0 and z[3] == 0 and z[4] == 1,
+        check(o1[0] == 67.5 and not o1[1] and i1[0] == 27 and i1[1] and o1[2] > i1[2] and o1[3] > i1[3] > 0 and z[0] == 0 and z[3] == 0 and z[4] == 1 and o1[4] < i1[4] < 1,
               f"Treble and Bass have a ring each, right for more and left for less, only the tiny line at zero ({o1}, {i1}, {z})")
         check(txt == "Treble 12.0 Bass -4.8" and dials in ([[False, 67, False], [True, 27, True]], [[False, 68, False], [True, 27, True]]), f"the dials in the card fill like the rings ({txt}, {dials})")
+        await pg.evaluate(put, ["tone", "Baxandall2", {"Treble": 0, "Bass": 0}]); await pg.evaluate(put, ["width", "Wider", {"Width": 0, "Center": 0}]); await pg.evaluate(put, ["colour", "ToTape6", {"Output": 0}])
+        cut = await pg.evaluate("[...document.querySelectorAll('.ms-node.two.on > span')].map((s) => [s.innerText, s.scrollWidth <= s.clientWidth])")
+        check(len(cut) == 4 and all(c[1] for c in cut), f"two dials with their longest values fit under the ring ({cut})")
+        await pg.evaluate("() => { app.player.setMasterSlot('width', { on: false }); app.player.setMasterSlot('colour', { on: false, values: { Output: 0.5 } }); }"); await pg.evaluate(put, ["tone", "Baxandall2", {"Treble": 0.5, "Bass": 0.5}])
+        # the level change: measured while playing, per slot and in all (with AMOUNT)
+        lev = "[document.querySelector('.ms-node[data-slot=colour] .ms-db').textContent, document.getElementById('msAll').textContent, document.querySelector('.ms-node[data-slot=space] .ms-db').textContent.trim()]"
+        num = lambda t: float(t.replace("\u2212", "-").replace(" dB", "")) if "dB" in t else None
+        mixkeep = await pg.evaluate("JSON.stringify(app.player.getMix())")
+        await pg.evaluate("() => { for (const s of ['tone', 'space', 'glue', 'width', 'limit']) app.player.setMasterSlot(s, { on: false }); }"); await pg.evaluate(put, ["colour", "Console7Buss", {"Master": 0.5}]); await pg.wait_for_timeout(500)
+        quiet = await pg.evaluate(lev)
+        await pg.evaluate("() => { app.player.seek(1); app.player.play(); }"); await pg.wait_for_timeout(1800); l1 = await pg.evaluate(lev)
+        await pg.evaluate("() => { app.player.seek(1); const a = document.getElementById('mstAmount'); a.value = 0; a.dispatchEvent(new Event('input', { bubbles: true })); }"); await pg.wait_for_timeout(2400); l2 = await pg.evaluate(lev)
+        am = await pg.evaluate("[app.player.mastering.amount, document.getElementById('mstAmount').value, document.querySelectorAll('.ms-bar input[type=range]').length]")
+        await pg.screenshot(path="/tmp/levels.png")
+        size = "[...document.querySelectorAll('.ms-bar, .ms-bar > *, #msChain, .ms-node, .ms-node > *, #msCards, .ms-card')].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(' '); }).join('|')"
+        z1 = await pg.evaluate(size); await pg.click("#msLevels"); await pg.wait_for_timeout(150); z2 = await pg.evaluate(size); hid = await pg.evaluate("[getComputedStyle(document.querySelector('.ms-db')).visibility, app.player.nodes.mastering.taps.length, document.activeElement.id]"); await pg.click("#msLevels")
+        await pg.evaluate("(m) => { app.player.pause && app.player.pause(); app.player.setMix(JSON.parse(m)); const a = document.getElementById('mstAmount'); a.value = app.player.mastering.amount; a.dispatchEvent(new Event('input')); }", mixkeep); await pg.wait_for_timeout(1100)
+        check([q.strip() for q in quiet] == ["", "", ""] and num(l1[0]) is not None and -8 < num(l1[0]) < -4 and abs(num(l1[0]) - num(l1[1])) <= 0.2 and l1[2] == "" and abs(num(l2[1])) <= 0.3 and -8 < num(l2[0]) < -4 and am == [0, "0", 0],
+              f"level change: Console7Buss at 0.5 makes it softer, and with Amount at 0 all of it is 0 dB ({quiet}, {l1}, {l2}, {am})")
+        check(z1 == z2 and len(z1) > 200, "nothing in the stack moves or changes size when Level change is switched off")
+        check(hid == ["hidden", 0, "mstStack"], f"the box switches the numbers and the measuring off ({hid})")
+        # a folded card: the height is the dial, AMOUNT only changes the brightness
+        fill = "(() => { const c = getComputedStyle(document.querySelector('.ms-card.fold[data-slot=glue] .ms-level')); return [Math.round(parseFloat(c.height)), c.backgroundColor]; })()"
+        full = await pg.evaluate("document.querySelector('.ms-card.fold[data-slot=glue]').clientHeight"); amt = "(v) => { const a = document.getElementById('mstAmount'); a.value = v; a.dispatchEvent(new Event('input')); }"
+        await pg.evaluate(put, ["glue", "ButterComp2", {"Compress": 0.5, "Dry/Wet": 1}]); f1 = await pg.evaluate(fill)
+        await pg.evaluate(amt, 0.3); f2 = await pg.evaluate(fill); await pg.evaluate(amt, 1)
+        check(abs(f1[0] - full / 2) <= 1 and f1[0] == f2[0] and f1[1] != f2[1], f"a folded card fills like its ring; AMOUNT changes only the brightness ({full}, {f1}, {f2})")
+        # a double click in the chain switches the slot, and its card is open; a single click only opens
+        slot = "['space', 'width'].map((s) => app.player.mastering.stack[s].on).concat([...document.querySelectorAll('.ms-card.open')].map((c) => c.dataset.slot).join())"
+        d0 = await pg.evaluate(slot); await pg.dblclick('.ms-node[data-slot="space"] svg'); d1 = await pg.evaluate(slot)
+        await pg.wait_for_timeout(600); await pg.dblclick('.ms-node[data-slot="space"] b'); d2 = await pg.evaluate(slot)
+        await pg.wait_for_timeout(600); await pg.click('.ms-node[data-slot="width"] svg'); d3 = await pg.evaluate(slot)
+        check(not d0[0] and d1 == [True, d0[1], "space"] and d2 == [False, d0[1], "space"] and d3 == [False, d0[1], "width"], f"double click in the chain: on and off ({d1}, {d2}, {d3})")
         # the mouse wheel on the rings: outer = Treble, inner = Bass; next to the ring and on a slot that is off nothing changes
         n = await pg.locator('.ms-node[data-slot="tone"] svg').bounding_box(); cx, cy = n["x"] + n["width"] / 2, n["y"] + n["height"] / 2
         stack = "(s) => JSON.stringify(app.player.mastering.stack[s])"; tone = "[app.player.mastering.stack.tone.values.Treble, app.player.mastering.stack.tone.values.Bass].map((v) => +v.toFixed(3))"
@@ -74,9 +107,25 @@ async def main():
         n = await pg.locator('.ms-node[data-slot="space"] svg').bounding_box(); s0 = await pg.evaluate(stack, "space")
         await pg.mouse.move(n["x"] + n["width"] / 2, cy); await pg.mouse.wheel(0, -100); await pg.wait_for_timeout(80)
         check(w1 == [0.52, 0.5] and w2 == [0.52, 0.45] and w3 == w2 and [a1, a2, a3] == ["tonemc-d0", "tonemc-d1", ""] and await pg.evaluate(stack, "space") == s0, f"the mouse wheel turns the ring under the pointer ({w1}, {w2}, {w3}, {a1}, {a2})")
-        await pg.evaluate(put, ["glue", "ButterComp2", {"Compress": 0.4, "Dry/Wet": 0.5}]); g = await pg.evaluate(DIAL, ["glue", 0]); br = (await pg.evaluate(CH))[2][3]
+        await pg.evaluate(put, ["glue", "ButterComp2", {"Compress": 0.4, "Dry/Wet": 0.5}]); g, gw = await pg.evaluate(DIAL, ["glue", 0]), await pg.evaluate(DIAL, ["glue", 1]); br = (await pg.evaluate(CH))[2][3]
         await pg.evaluate(put, ["colour", "Console7Buss", {"Master": 0.9}]); cb = await pg.evaluate(DIAL, ["colour", 0])
-        check(g[0] == 108 and not g[1] and br == 0.5 and cb[0] == 27 and cb[1], f"Compress fills from the lower left, Dry/Wet sets the brightness, Console7Buss counts from full ({g}, {br}, {cb})")
+        check(g[0] == 0 and gw[0] == 135 and not gw[1] and br == 0.5 and cb[0] == 27 and cb[1], f"Glue's rings are Output and Dry/Wet, Dry/Wet sets the brightness, Console7Buss counts from full ({g}, {gw}, {br}, {cb})")
+        await pg.hover('.ms-node[data-slot="glue"] svg'); await pg.wait_for_timeout(1200)
+        tips = await pg.evaluate("[document.querySelectorAll('#msChain[title], #msChain [title]').length, document.querySelector('.tip').classList.contains('show')]")
+        check(tips == [0, False], f"no tooltip over the chain ({tips})")
+        # which dials the rings show, and no ring for a module without controls
+        names = "(s) => [...document.querySelectorAll(`.ms-node[data-slot=${s}] > span i`)].map((i) => i.textContent.trim())"; got = []
+        for s_, mod in (("glue", "ButterComp2"), ("glue", "Pressure5"), ("colour", "ToTape6"), ("width", "Wider")):
+            await pg.evaluate(put, [s_, mod, {}]); got.append(await pg.evaluate(names, s_))
+        check(got == [["Output", "Wet"]] * 3 + [["Width", "Wet"]], f"the rings of Glue, Colour and Width ({got})")
+        ringop = "[...document.querySelectorAll('.ms-node[data-slot=limit] .mc-ring')].map((c) => getComputedStyle(c).opacity).join()"
+        drop = "[...document.querySelectorAll('.mc-drop')].map((c) => c.closest('.ms-node').dataset.slot + getComputedStyle(c).opacity + getComputedStyle(c).d).filter((t) => !/^[a-z]+0/.test(t)).join()"
+        await pg.evaluate(put, ["limit", "ADClip8", {}]); await pg.wait_for_timeout(1100)
+        await pg.evaluate(put, ["limit", "ClipOnly2", {}]); swap = await pg.evaluate("document.querySelector('.ms-node[data-slot=limit]').classList.contains('swap')"); await pg.wait_for_timeout(1100); dr = await pg.evaluate(drop); bare = await pg.evaluate(ringop)
+        await pg.locator("#msChain").screenshot(path="/tmp/mstrings.png")
+        await pg.evaluate(put, ["limit", "ADClip8", {}]); await pg.wait_for_timeout(1000); dr2 = await pg.evaluate(drop); full_ = await pg.evaluate(ringop)
+        check(bare == "0,0" and full_.startswith("1"), f"ClipOnly2 has no ring, ADClip8 has one ({bare} / {full_})")
+        check(swap and dr.startswith("limit1path") and "28" in dr and "," not in dr and dr2 == "", f"ClipOnly2 is a clipped wave, only in its own slot, and it moves there ({swap}, {dr!r}, {dr2!r})")
         await pg.evaluate("(m) => { app.player.setMix(JSON.parse(m)); document.getElementById('mstAmount').dispatchEvent(new Event('input')); }", keep); await pg.wait_for_timeout(1100)
         # switching a slot on or off: the line in the chain moves into the ring and back, and settles
         look = """() => { const n = document.querySelector('.ms-node[data-slot=space]'), g = (c, p) => getComputedStyle(n.querySelector(c))[p];
@@ -85,7 +134,7 @@ async def main():
         for on in ("true", "false"):
             await pg.evaluate("(on) => { app.player.setMasterSlot('space', { on }); document.getElementById('mstAmount').dispatchEvent(new Event('input')); }", on == "true")
             await pg.wait_for_timeout(120); mid = await pg.evaluate(look); await pg.wait_for_timeout(1000); flips.append([mid[4], await pg.evaluate(look)])
-        check(flips == [[True, [True, "21px", "1", "1", False]], [True, [False, "4px", "0", "0", False]]], f"the chain's line runs into the ring of a slot that is on ({flips})")
+        check(flips == [[True, [True, "21px", "1", "0.82", False]], [True, [False, "4px", "0", "0", False]]], f"the chain's line runs into the ring of a slot that is on ({flips})")
         await pg.click('#msChain .ms-node[data-slot="width"]')
         check(await pg.evaluate("[...document.querySelectorAll('#msCards .ms-card.open')].map((c) => c.dataset.slot).join()") == "width" and [c[0] for c in await pg.evaluate(CH) if c[2]] == ["width"], "clicking a name in the chain opens its card and marks it")
         amt = await pg.evaluate("app.player.mastering.amount")
@@ -133,7 +182,10 @@ async def main():
         r = await pg.evaluate(RENDER)
         check(r[1] <= 1.0001 and abs(r[0] - wet[0]) > 1, f"the edited stack renders (peak {r[1]:.3f})")
         # revert, and a mix from before the stack
-        await pg.click("#msRevert")
+        rv = "(() => { const b = document.getElementById('msRevert'); return [b.classList.contains('edited'), b.getAttribute('aria-disabled'), !!b.querySelector('svg'), getComputedStyle(b).color, b.textContent.trim(), b.title.split(':')[0]]; })()"
+        await pg.mouse.move(2, 2); r1 = await pg.evaluate(rv)
+        await pg.click("#msRevert"); await pg.mouse.move(2, 2); r2 = await pg.evaluate(rv)
+        check(r1[:3] == [True, "false", True] and r2[:3] == [False, "true", True] and r1[3] != r2[3] and r1[4] == "" and r1[5] == r2[5] == "Revert to preset", f"Revert is an icon that lights up when the preset is edited ({r1}, {r2})")
         check(await pg.evaluate("app.player.masteringEdited()") is False, "Revert to preset")
         await pg.evaluate("app.player.setMix({ v: 1, mastering: { preset: 'tape', amount: 0.8 } })")
         st = await pg.evaluate("app.player._masterStack().map((s) => s.module).join()")
